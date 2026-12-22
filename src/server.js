@@ -130,7 +130,7 @@ function getChat(sid) {
           m = slimToolResults(m);
         }
         if (m.type === 'system' && m.subtype === 'init') m = { type: 'system', subtype: 'init', model: m.model, permissionMode: m.permissionMode, session_id: m.session_id };
-        if (m.type === 'result') m = { type: 'result', subtype: m.subtype, is_error: !!m.is_error, result: typeof m.result === 'string' ? m.result.slice(0, 2000) : '', duration_ms: m.duration_ms, num_turns: m.num_turns, usage: m.usage ? { input_tokens: m.usage.input_tokens, output_tokens: m.usage.output_tokens, cache_read_input_tokens: m.usage.cache_read_input_tokens, cache_creation_input_tokens: m.usage.cache_creation_input_tokens } : null };
+        if (m.type === 'result') m = { type: 'result', subtype: m.subtype, is_error: !!m.is_error, result: typeof m.result === 'string' ? m.result.slice(0, 2000) : '', duration_ms: m.duration_ms, num_turns: m.num_turns, usage: m.usage ? { input_tokens: m.usage.input_tokens, output_tokens: m.usage.output_tokens, cache_read_input_tokens: m.usage.cache_read_input_tokens, cache_creation_input_tokens: m.usage.cache_creation_input_tokens } : null, ts: Date.now() };
         const keep = (m.type === 'assistant' || m.type === 'user' || m.type === 'result' || (m.type === 'system' && m.subtype === 'compact_boundary'));
         if (keep) logHist(sid, m);
         push({ t: 'ev', id: sid, m });
@@ -369,7 +369,7 @@ async function api(p, body) {
       const files = (Array.isArray(body.files) ? body.files : []).filter(inTmp).map((f) => path.resolve(f));
       const res = chat.send(text, files);
       if (res.ok) {
-        logHist(sid, { type: 'ikili_user', text, files, uuid: res.uuid });
+        logHist(sid, { type: 'ikili_user', text, files, uuid: res.uuid, ts: Date.now() });
         // Sohbetin ilk iletisi oturumun otomatik adı olur (elle ad verilmediyse).
         const meta = findSession(sid);
         if (meta) { meta.lastUsed = Date.now(); res.lastUsed = meta.lastUsed; saveStore(); }
@@ -456,6 +456,9 @@ async function api(p, body) {
       if (body.sendKey === 'enter' || body.sendKey === 'ctrlEnter') store.settings.sendKey = body.sendKey;
       if ([90, 100, 110, 125].includes(body.zoom)) store.settings.zoom = body.zoom;
       if (typeof body.confirmClose === 'boolean') store.settings.confirmClose = body.confirmClose;
+      if (typeof body.groupByProject === 'boolean') store.settings.groupByProject = body.groupByProject;
+      if (['dark', 'light', 'system'].includes(body.theme)) store.settings.theme = body.theme;
+      if (['narrow', 'normal', 'wide', 'full'].includes(body.chatWidth)) store.settings.chatWidth = body.chatWidth;
       saveStore();
       return { ok: true, settings: store.settings };
     }

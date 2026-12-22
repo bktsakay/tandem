@@ -116,6 +116,10 @@ function wireComposer(s) {
       if (ev.key === 'Enter' || ev.key === 'Tab') { ev.preventDefault(); applySuggest(); return; }
       if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeSuggest(); return; }
     }
+    // Bekleyen izin kartı varken, kutu boşsa: Enter izin verir, Esc reddeder.
+    const idle = !ta.value.trim() && !s.atts.length;
+    if (idle && ev.key === 'Enter' && !ev.shiftKey && !ev.ctrlKey && !ev.altKey && s.view.permKey('allow')) { ev.preventDefault(); return; }
+    if (idle && ev.key === 'Escape' && s.view.permKey('deny')) { ev.preventDefault(); ev.stopPropagation(); return; }
     if (ev.key === 'Escape') { if (s.st.busy) { ev.preventDefault(); ikili.interrupt(s.sid); } return; }
     // Gönderme tuşu ayara bağlı: "Enter gönderir" (Shift+Enter yeni satır) ya da "Ctrl+Enter gönderir" (Enter yeni satır).
     const sends = A.settings.sendKey === 'ctrlEnter' ? ev.ctrlKey : !ev.shiftKey;
@@ -216,10 +220,11 @@ async function submit(s) {
     if (!res.ok) { toast(res.error || T('Gönderilemedi')); return; }
     if (res.autoTitle) s.autoTitle = res.autoTitle;
     s.lastUsed = res.lastUsed || Date.now();
-    s.view.addUser(text, files, 0, res.uuid);
+    s.view.addUser(text, files, 0, res.uuid, Date.now());
     s.view.setTyping(true, T('Düşünüyor'));
     s.st.busy = true; s.opened = true; s.limitShown = false; s.lastText = text;
     s.ta.value = '';
+    dropDraft(s);
     for (const f of s.atts) if (f.url && f.url.startsWith('blob:')) URL.revokeObjectURL(f.url);
     s.atts = [];
     renderAtts(s);

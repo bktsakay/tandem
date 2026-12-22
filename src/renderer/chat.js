@@ -1,5 +1,5 @@
 'use strict';
-/* global renderMd, ikili, T, createBusy, activityLabel */
+/* global renderMd, ikili, T, createBusy, activityLabel, fmtClock */
 // Sohbet görünümü: Claude Code'un stream-json iletilerini balonlara, araç
 // kartlarına ve izin sorularına çevirir.
 (() => {
@@ -123,7 +123,7 @@
     inner.append(typing);
     showEmpty();
 
-    function addUser(text, files, images, uuid) {
+    function addUser(text, files, images, uuid, ts) {
       turnEdits = new Map();
       turnUuid = uuid || null;
       const row = el('div', 'msg user');
@@ -146,6 +146,7 @@
         const copy = btn('copymsg', T('Kopyala'), () => navigator.clipboard.writeText(text).then(() => { copy.textContent = T('Kopyalandı'); setTimeout(() => { copy.textContent = T('Kopyala'); }, 1400); }));
         acts.append(copy);
         if (hooks.editMessage) acts.append(btn('copymsg', T('Düzenle'), () => hooks.editMessage(text)));
+        if (ts) acts.append(el('span', 'utime', fmtClock(ts)));
         row.append(acts);
       }
       add(row);
@@ -288,7 +289,7 @@
     }
 
     function handle(m, replay) {
-      if (m.type === 'ikili_user') { addUser(m.text, m.files, m.images, m.uuid); return; }
+      if (m.type === 'ikili_user') { addUser(m.text, m.files, m.images, m.uuid, m.ts); return; }
       if (m.type === 'rate_limit_event') { if (!replay && hooks.onRateLimit) hooks.onRateLimit(m.rate_limit_info || {}); return; }
       if (m.parent_tool_use_id) { if (hooks.onSub) hooks.onSub(m.parent_tool_use_id, m); return; } // alt ajan yazışmaları sağ panelde
       if (m.type === 'stream_event') {
@@ -328,6 +329,7 @@
           } else if (b.type === 'tool_use') {
             endLive();
             addTool(b.id, b.name, b.input);
+            if (b.name === 'TodoWrite' && hooks.onTodos && b.input && Array.isArray(b.input.todos)) hooks.onTodos(b.input.todos);
             if (!replay) setTyping(true, activityLabel(b.name, b.input, toolName(b.name)));
           } else if (b.type === 'thinking' && b.thinking && b.thinking.trim()) {
             const d = el('details', 'think');
@@ -356,7 +358,9 @@
         turnCard();
         if (hooks.onTurnEnd) hooks.onTurnEnd(!!replay);
         if (m.subtype && m.subtype !== 'success' && m.is_error) addText(m.result || T('Tur bir hatayla bitti ({0}).', m.subtype), true);
-        if (m.duration_ms > 1500) add(el('div', 'turnmeta', (m.duration_ms / 1000).toFixed(m.duration_ms < 10000 ? 1 : 0).replace('.', ',') + ' ' + T('sn')));
+        const took = m.duration_ms > 1500 ? (m.duration_ms / 1000).toFixed(m.duration_ms < 10000 ? 1 : 0).replace('.', ',') + ' ' + T('sn') : '';
+        const meta = [fmtClock(m.ts), took].filter(Boolean).join('  ·  ');
+        if (meta) add(el('div', 'turnmeta', meta));
         if (!replay) setTyping(false);
       }
     }
@@ -453,18 +457,46 @@
       }
 
       const isPlan = p.tool === 'ExitPlanMode';
-      card.append(el('div', 'ptitle', isPlan ? T('Claude bu planı uygulamak istiyor') : T('Claude izin istiyor: {0}', toolName(p.tool))));
+      card.append(el('div', 'ptitle', isPlan ? T('Claude bu planı uygulamak istiyor') : permTitle(p)));
       if (p.description && !isPlan) card.append(el('div', 'tnote', short(p.description, 300)));
       card.append(toolDetail(p.tool, p.input));
       const note = el('input', 'qother');
       note.type = 'text'; note.placeholder = isPlan ? T('Neyi değiştirsin? (reddederken)') : T('Reddederken Claude\'a not (isteğe bağlı)');
       note.setAttribute('aria-label', T('Reddetme notu'));
       const row = el('div', 'pbtns');
-      row.append(btn('primary', isPlan ? T('Planı onayla') : T('İzin ver'), () => answer({ behavior: 'allow' })));
+      const allow = btn('primary', isPlan ? T('Planı onayla') : T('İzin ver'), () => answer({ behavior: 'allow' }));
+      allow.append(el('kbd', '', 'Enter'));
+      row.append(allow);
+      // Yazı kutusu boşken Enter izin verir, Esc reddeder (composer.js).
+      card.allow = () => answer({ behavior: 'allow' });
+      card.deny = () => answer({ behavior: 'deny', message: note.value.trim() || undefined });
+      card.born = Date.now();
       if (p.suggestions && p.suggestions.length && !isPlan) row.append(btn('ghost', T('Hep izin ver'), () => answer({ behavior: 'allow', always: true })));
-      row.append(btn('ghost deny', isPlan ? T('Düzeltme iste') : T('Reddet'), () => answer({ behavior: 'deny', message: note.value.trim() || undefined })));
+      const deny = btn('ghost deny', isPlan ? T('Düzeltme iste') : T('Reddet'), () => answer({ behavior: 'deny', message: note.value.trim() || undefined }));
+      deny.append(el('kbd', '', 'Esc'));
+      row.append(deny);
       card.append(note, row);
       return card;
+    }
+
+    // Aracın ne yapmak istediğini düz bir cümleyle söyler.
+    function permTitle(p) {
+      const i = p.input || {};
+      const file = String(i.file_path || i.notebook_path || '').split(/[\\/]/).pop();
+      if (p.tool === 'Bash' || p.tool === 'PowerShell') return T('Claude bir komut çalıştırmak istiyor');
+      if (p.tool === 'Write') return T('Claude {0} dosyasını yazmak istiyor', file);
+      if (EDIT_TOOLS.test(p.tool)) return T('Claude {0} dosyasını düzenlemek istiyor', file);
+      if (p.tool === 'Read') return T('Claude {0} dosyasını okumak istiyor', file);
+      if (p.tool === 'WebFetch') return T('Claude bir web sayfasını okumak istiyor');
+      if (p.tool === 'WebSearch') return T('Claude web\'de arama yapmak istiyor');
+      return T('Claude izin istiyor: {0}', toolName(p.tool));
+    }
+    // Klavyeden yanıt: en yeni izin kartına izin verir ya da reddeder. Kart yeni çıktıysa (yanlışlıkla basmaya karşı) yok sayılır.
+    function permKey(kind) {
+      const card = [...perms.values()].reverse().find((c) => c.allow && !c.classList.contains('sending'));
+      if (!card || Date.now() - card.born < 600) return false;
+      if (kind === 'allow') card.allow(); else card.deny();
+      return true;
     }
 
     function addPerm(p) {
@@ -502,6 +534,6 @@
     function note(text, isError) { add(el('div', 'divider' + (isError ? ' bad' : ''), text)); scrollDown(); }
     function addNode(node) { endLive(); add(node); setTyping(false, null, true); scrollDown(true); }
 
-    return { addUser, handle, addPerm, removePerm, clear, loadHistory, setTyping, note, addNode, hasPerms: () => perms.size > 0, scrollDown };
+    return { addUser, handle, addPerm, removePerm, clear, loadHistory, setTyping, note, addNode, hasPerms: () => perms.size > 0, scrollDown, permKey };
   };
 })();

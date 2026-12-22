@@ -354,7 +354,20 @@ class Chat {
     if (!this.proc) return { ok: false };
     try {
       const r = await this.request({ subtype: 'get_context_usage' }, 15000);
-      return { ok: true, percentage: r.percentage, total: r.totalTokens, max: r.maxTokens };
+      const num = (v) => (typeof v === 'number' ? v : 0);
+      const list = (v) => (Array.isArray(v) ? v : []);
+      const mb = r.messageBreakdown || {};
+      return {
+        ok: true, percentage: r.percentage, total: r.totalTokens, max: r.maxTokens, model: typeof r.model === 'string' ? r.model : '',
+        autoCompact: !!r.isAutoCompactEnabled,
+        // Döküm (sağ paneldeki "Bağlam" ayrıntısı için): yalnız ad ve belirteç sayıları.
+        categories: list(r.categories).map((c) => ({ name: String(c.name || ''), tokens: num(c.tokens) })),
+        memoryFiles: list(r.memoryFiles).map((f) => ({ path: String(f.path || ''), type: String(f.type || ''), tokens: num(f.tokens) })),
+        mcpTools: list(r.mcpTools).map((t) => ({ name: String(t.name || ''), serverName: String(t.serverName || ''), tokens: num(t.tokens) })),
+        agents: list(r.agents).map((a) => ({ agentType: String(a.agentType || ''), tokens: num(a.tokens) })),
+        skills: list(r.skills && r.skills.skillFrontmatter).map((k) => ({ name: String(k.name || ''), source: String(k.source || ''), tokens: num(k.tokens) })),
+        messages: { userMessageTokens: num(mb.userMessageTokens), assistantMessageTokens: num(mb.assistantMessageTokens), toolCallTokens: num(mb.toolCallTokens), toolResultTokens: num(mb.toolResultTokens), attachmentTokens: num(mb.attachmentTokens) },
+      };
     } catch (e) { return { ok: false, error: e.message }; }
   }
 

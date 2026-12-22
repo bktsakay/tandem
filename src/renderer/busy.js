@@ -23,15 +23,19 @@ function activityLabel(name, input, shown) {
   return T(ACTIVITY[name]) + (what ? ' · ' + what : '');
 }
 
+// Sekiz ışınlı kıvılcım; ışınlar sırayla uzayıp kısalır (sabit, güvenli SVG metni).
+function sparkSvg() {
+  let rays = '';
+  for (let i = 0; i < 8; i++) rays += `<line x1="8" y1="8" x2="8" y2="${i % 2 ? 2.6 : 1.3}" style="--a:${i * 45}deg;--d:${(-i * 0.16).toFixed(2)}s"/>`;
+  return `<svg viewBox="0 0 16 16" aria-hidden="true">${rays}</svg>`;
+}
+
 function createBusy() {
   const node = el('div', 'typing');
   node.hidden = true;
   node.setAttribute('role', 'status');
   const spark = el('span', 'spark');
-  // Sekiz ışınlı kıvılcım; ışınlar sırayla uzayıp kısalır (sabit, güvenli SVG metni).
-  let rays = '';
-  for (let i = 0; i < 8; i++) rays += `<line x1="8" y1="8" x2="8" y2="${i % 2 ? 2.6 : 1.3}" style="--a:${i * 45}deg;--d:${(-i * 0.16).toFixed(2)}s"/>`;
-  spark.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">${rays}</svg>`;
+  spark.innerHTML = sparkSvg();
   const label = el('span', 'tlabel');
   const shim = el('span', 'shim', T('Düşünüyor'));
   label.append(shim);

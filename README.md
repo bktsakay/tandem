@@ -87,6 +87,17 @@ Elle kurmak istersen: `npm install`, `npm run pencere`, sonra `npm run kisayol`.
   son kayda göre eklenen / silinen satırlar gösterilir.
 - **Sağ tık menüsü:** tarayıcının menüsü yerine tıklanan yere göre uygulamanın kendi menüsü (oturum seçenekleri, kes / kopyala /
   yapıştır, iletiyi ya da kodu kopyala, terminalde kopyala / yapıştır).
+- **Proje grupları:** sol çubukta oturumlar klasör adının altında toplanır; başlıktaki `+` aynı klasörde yeni oturum açar.
+  Çalışan oturumda kıvılcım, yanıt bekleyende sarı rozet görünür. Oturumu "Sabitlenmiş" bölümüne sürükleyerek sabitler ve sıralarsın.
+- **Yan yana görünüm (Ctrl+\\):** iki oturum aynı anda görünür; tıkladığın bölme etkin olur.
+- **Komut paleti (Ctrl+K):** oturumları ve tüm eylemleri tek yerden arar. Kısayol listesi: Ctrl+/.
+- **Yapılacaklar:** Claude'un iş planı yazı kutusunun üstünde ve sağ panelde canlı görünür.
+- **Sohbette gezinme:** sohbet içinde arama (Ctrl+F), "en alta in" düğmesi, iletilerde saat, görsele tıklayınca büyük önizleme.
+  Yarım kalan ileti oturum değişse de uygulama kapansa da korunur.
+- **İzin kartı:** ne istendiğini düz bir cümleyle söyler; yazı kutusu boşken Enter izin verir, Esc reddeder.
+- **Bağlam dökümü:** sağ paneldeki "Bağlam" satırına tıklayınca bağlamın neyle dolduğu (sistem istemi, araçlar, bellek
+  dosyaları, beceriler, iletiler) görünür.
+- **Tema ve genişlik:** koyu, açık ya da sistemle aynı tema; sohbet sütununun genişliği ayarlanabilir.
 - **Ayarlanabilir çubuklar:** sol oturum çubuğu ile sağ panel kenarından sürüklenerek genişletilir; çift tıklama varsayılana döndürür.
 - **Ortam paneli (sağ):** klasör, git dalı, hesap, talimatlar (`CLAUDE.md`), bellek, bağlam doluluğu, bu sohbetin
   kullanımı (Claude'un çalışma süresi, yazılan satırlar, belirteçler),
@@ -140,6 +151,7 @@ npm start
 | `src/renderer/dialogs.js` | Giriş, klasör, kullanım ve sohbetler pencereleri |
 | `src/terminal.js`, `src/renderer/term.js` | Terminal bölmesi |
 | `src/renderer/busy.js`, `hl.js`, `fileview.js`, `ctxmenu.js`, `resize.js` | Çalışma göstergesi, kod renklendirme, dosya görünümü, sağ tık menüsü, çubuk genişlikleri |
+| `src/renderer/chatnav.js`, `todos.js`, `palette.js`, `split.js`, `ctxusage.js` | Sohbette gezinme ve taslak, yapılacaklar, komut paleti ve kısayollar, yan yana görünüm, bağlam dökümü |
 | `src/ccsettings.js`, `src/settingsapi.js`, `src/renderer/settings.js` | Ayarlar: Claude Code ayar dosyaları, izin kuralları, bağdaştırıcılar |
 | `src/renderer/chat.js`, `md.js` | Sohbet görünümü ve Markdown çizici |
 | `src/renderer/i18n.js` | İngilizce karşılıklar |

@@ -55,10 +55,14 @@ function createSession(meta) {
       if (!s.limitShown) notify(s, T('Claude işi bitirdi'), sessName(s) + ' · ' + A.accounts[s.account].label);
     },
     onRateLimit: (info) => onRateLimit(s, info),
+    onTodos: (todos) => { s.todos = todos; renderTodos(s); if (sid === A.activeSid) renderCtx(); },
   });
   A.sess.set(sid, s);
   wireComposer(s);
   wireDrop(s);
+  wireChatNav(s);
+  // Yan yana görünümde öbür bölmeye tıklamak onu etkin yapar.
+  pane.addEventListener('pointerdown', () => { if (A.split && sid !== A.activeSid) activate(sid, { soft: true }); }, true);
   return s;
 }
 
@@ -75,9 +79,11 @@ async function newSession(account, cwd, draft) {
 
 async function closeSession(s) {
   await ikili.close(s.sid);
+  dropDraft(s);
   if (s.xterm) s.xterm.dispose();
   for (const f of s.atts) if (f.url && f.url.startsWith('blob:')) URL.revokeObjectURL(f.url);
   s.pane.remove();
+  splitOnRemove(s.sid);
   A.sess.delete(s.sid);
   if (A.activeSid === s.sid) {
     const next = [...A.sess.values()].filter((x) => x.account === s.account && !x.archived).sort((a, b) => (b.lastUsed || 0) - (a.lastUsed || 0))[0];
@@ -87,7 +93,7 @@ async function closeSession(s) {
 
 function clearSessionView(s) {
   s.st = { ...s.st, running: false, busy: false, rc: { state: 'off', url: '', detail: '' }, perms: [] };
-  s.files = []; s.tasks.clear(); s.ctxUse = null; s.sessUse = null; s.limitShown = false;
+  s.files = []; s.tasks.clear(); s.ctxUse = null; s.sessUse = null; s.limitShown = false; s.todos = []; renderTodos(s);
   syncRunChip(s);
   s.view.clear();
   s.opened = false;
@@ -166,6 +172,7 @@ async function moveSession(s, aid) {
   if (await updateSession(s, { account: aid })) { toast(T('{0} hesabına taşındı; sohbet sıfırdan başlar.', A.accounts[aid].label)); ensureOpen(s); }
 }
 async function archiveSession(s, on) {
+  if (on) splitOnRemove(s.sid);
   if (!(await updateSession(s, { archived: on }))) return;
   if (on) {
     s.opened = false; s.st = { ...s.st, running: false, busy: false, perms: [] };
@@ -203,6 +210,7 @@ function sessionMenu(s, anchor, opts) {
     'hr',
     others.length ? { label: T('Taşı'), submenu: () => [{ head: T('Başka hesaba taşı (sohbet sıfırdan başlar)') }, ...others.map(([id, x]) => ({ label: x.label, onClick: () => moveSession(s, id) }))] } : null,
     { label: T('Dallandır'), key: 'f', onClick: () => forkSession(s) },
+    inSplit(s.sid) ? { label: T('Yan yana görünümü kapat'), onClick: () => closeSplit(A.activeSid) } : (A.activeSid && s.sid !== A.activeSid && !s.archived ? { label: T('Yan yana aç'), sub: T('Etkin oturumun yanında göster'), onClick: () => openSplit(s.sid) } : null),
     { label: T('İzin modu'), right: modeName(s.st.mode), submenu: () => MODES.map(([v, label, sub]) => ({
       label: T(label), sub: T(sub), checked: v === s.st.mode,
       onClick: async () => { const r = await ikili.setMode(s.sid, v); if (!r.ok) toast(r.error || T('Kip değiştirilemedi')); },
@@ -258,20 +266,23 @@ async function refreshContext(s) {
 // Açık oturum kalmadığında (seçili hesabın oturumu yoksa) karşılama ekranına dönülür.
 function deactivate() {
   A.activeSid = null;
-  for (const x of A.sess.values()) x.pane.classList.remove('active');
+  A.split = null;
+  applyPanes();
   closeDetail(true);
   syncAll();
 }
 
-async function activate(sid) {
+// soft: yan yana görünümde bölmeye tıklanınca; odak ve kaydırma konumu değişmez.
+async function activate(sid, opts = {}) {
   const s = A.sess.get(sid);
   if (!s) return;
+  splitOnActivate(sid);
   A.activeSid = sid;
   A.current = s.account; // alttaki hesap seçici etkin oturumun hesabını gösterir
   s.unread = false;
   closeDetail(true);
   ikili.setActive(sid);
-  for (const x of A.sess.values()) x.pane.classList.toggle('active', x.sid === sid);
+  applyPanes();
   syncAll();
   if (!s.loaded) {
     s.loaded = true;
@@ -283,6 +294,7 @@ async function activate(sid) {
   refreshGit(s);
   refreshContext(s);
   refreshProject(s);
+  if (opts.soft) return;
   s.view.scrollDown(true);
   s.ta.focus();
 }

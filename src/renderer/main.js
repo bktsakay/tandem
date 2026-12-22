@@ -26,6 +26,7 @@ function syncAll() {
   renderTitle();
   $('#titleMore').hidden = !s;
   $('#termBtn').hidden = !s;
+  applyPanes();
   const waiting = [...A.sess.values()].filter((x) => x.unread || x.st.perms.length).length;
   document.title = (waiting ? `(${waiting}) ` : '') + 'Tandem';
   for (const x of A.sess.values()) { x.pane.style.setProperty('--acc', A.accounts[x.account].color); syncComposer(x); }
@@ -128,7 +129,7 @@ async function main() {
     const s = A.sess.get(id);
     if (!s || !s.loaded) return; // yüklenmemişse geçmişten gelecek
     s.view.handle(m);
-    if (m.type === 'result' && id !== A.activeSid) { s.unread = true; syncAll(); }
+    if (m.type === 'result' && id !== A.activeSid && !inSplit(id)) { s.unread = true; syncAll(); }
   });
   ikili.on('state', ({ id, s: st }) => {
     const s = A.sess.get(id);
@@ -193,6 +194,7 @@ async function main() {
   $('#settings').addEventListener('mousedown', (ev) => { if (ev.target === $('#settings')) closeSettings(); });
   wireTerminalEvents();
   $('#termBtn').addEventListener('click', () => { const s = A.sess.get(A.activeSid); if (s) toggleTerminal(s); });
+  $('#splitBtn').addEventListener('click', () => toggleSplit());
   const search = $('#sessSearch');
   search.addEventListener('input', () => { A.query = search.value; renderSide(); });
   search.addEventListener('keydown', (ev) => {
@@ -215,9 +217,14 @@ async function main() {
   });
   window.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape' && !$('#menu').hidden) { closeMenu(); ev.preventDefault(); ev.stopPropagation(); return; }
+    if (ev.key === 'Escape' && closeLightbox()) { ev.preventDefault(); ev.stopPropagation(); return; }
+    if (ev.ctrlKey && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === 'f') { const s = A.sess.get(A.activeSid); if (s) { ev.preventDefault(); ev.stopPropagation(); openFind(s); } return; }
     if (ev.key === 'Escape' && $('#ask').hidden && !$('#settings').hidden && $('#menu').hidden) { closeSettings(); ev.preventDefault(); ev.stopPropagation(); return; }
     if (ev.key === 'Escape' && $('#ask').hidden && closeTopDialog()) { ev.preventDefault(); ev.stopPropagation(); return; }
-    if (ev.ctrlKey && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === 'k') { ev.preventDefault(); ev.stopPropagation(); if (document.body.classList.contains('no-side')) setSide(true); search.focus(); search.select(); return; }
+    if (ev.key === 'Escape' && (closePalette() || closeShortcuts())) { ev.preventDefault(); ev.stopPropagation(); return; }
+    if (ev.ctrlKey && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === 'k') { ev.preventDefault(); ev.stopPropagation(); openPalette(); return; }
+    if (ev.ctrlKey && !ev.shiftKey && !ev.altKey && ev.key === '\\') { ev.preventDefault(); ev.stopPropagation(); toggleSplit(); return; }
+    if ((ev.ctrlKey && !ev.altKey && ev.key === '/') || ev.key === 'F1') { ev.preventDefault(); ev.stopPropagation(); if (!closeShortcuts()) openShortcuts(); return; }
     if (ev.ctrlKey && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === 'j') { ev.preventDefault(); ev.stopPropagation(); const s = A.sess.get(A.activeSid); if (s) toggleTerminal(s); return; }
     if (ev.ctrlKey && !ev.shiftKey && !ev.altKey && /^[1-9]$/.test(ev.key) && $('#login').hidden) {
       const s = A.sess.get((A.order || [])[Number(ev.key) - 1]);

@@ -23,7 +23,7 @@
     <button id="newBtn" class="navrow" type="button"><span data-icon="plus"></span>Yeni oturum</button>
   </nav>
   <div class="side-search">
-    <input id="sessSearch" type="search" spellcheck="false" autocomplete="off" placeholder="Oturum ara…  (Ctrl+K)" aria-label="Oturum ara">
+    <input id="sessSearch" type="search" spellcheck="false" autocomplete="off" placeholder="Oturum ara…" aria-label="Oturum ara">
   </div>
   <nav id="groups"></nav>
   <div id="accounts" class="accounts" aria-label="Hesaplar"></div>
@@ -35,6 +35,7 @@
     <div id="title"><b id="titleName"></b><span id="titleBranch" class="tbranch" hidden></span></div>
     <button id="titleMore" class="tool icon" type="button" title="Oturum seçenekleri" aria-label="Oturum seçenekleri" aria-haspopup="menu" data-icon="dots" hidden></button>
     <div class="grow"></div>
+    <button id="splitBtn" class="tool icon" type="button" title="Yan yana görünüm (Ctrl+\)" aria-label="Yan yana görünüm" data-icon="split" hidden></button>
     <button id="termBtn" class="tool icon" type="button" title="Terminal (Ctrl+J)" aria-label="Terminal" data-icon="terminal" hidden></button>
     <button id="ctxShow" class="tool icon" type="button" title="Bağlam panelini göster" aria-label="Bağlam panelini göster" data-icon="panel" hidden></button>
   </header>
@@ -164,6 +165,7 @@
 
 <template id="paneTpl">
   <section class="pane" role="tabpanel">
+    <div class="panehead" hidden></div>
     <div class="stage">
       <div class="chat" tabindex="-1"></div>
       <div class="dropveil" hidden><div>Görseli buraya bırak</div></div>
@@ -173,6 +175,7 @@
       <div class="termbox"></div>
     </div>
     <div class="composer-wrap">
+      <div class="todostrip" hidden></div>
       <button class="runchip" type="button" hidden></button>
       <div class="composer">
         <div class="atts" hidden></div>
@@ -206,15 +209,20 @@
 <script src="/bridge.js"></script>
 <script src="/busy.js"></script>
 <script src="/chat.js"></script>
+<script src="/chatnav.js"></script>
+<script src="/todos.js"></script>
 <script src="/composer.js"></script>
+<script src="/split.js"></script>
 <script src="/sessions.js"></script>
 <script src="/side.js"></script>
 <script src="/ctx.js"></script>
 <script src="/fileview.js"></script>
+<script src="/ctxusage.js"></script>
 <script src="/dialogs.js"></script>
 <script src="/term.js"></script>
 <script src="/settings.js"></script>
 <script src="/ctxmenu.js"></script>
+<script src="/palette.js"></script>
 <script src="/resize.js"></script>
 <script src="/main.js"></script>
 </body>

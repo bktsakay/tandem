@@ -1,12 +1,12 @@
 'use strict';
-/* global A, $, el, btn, T, toast, icon, sessName, openMenu, askText, ikili, usagePeak, fmtReset, sessionMenu,
+/* global A, $, el, btn, T, toast, icon, sessName, baseName, sparkSvg, newSession, updateSession, openMenu, askText, ikili, usagePeak, fmtReset, sessionMenu,
    activate, deactivate, ensureOpen, openLogin, openUsage, syncAll, requestNotify, notifyRaw */
 // Sol çubuk: tek oturum listesi (en son kullanılan üstte, hesap rengi noktayla),
 // en altta tek satırlık hesap seçici (giriş, kullanım, hesap yönetimi).
 
 function sessionRow(s, n) {
   const acc = A.accounts[s.account];
-  const row = btn('srow' + (s.sid === A.activeSid ? ' active' : ''), null, () => activate(s.sid));
+  const row = btn('srow' + (s.sid === A.activeSid ? ' active' : '') + (inSplit(s.sid) && s.sid !== A.activeSid ? ' peer' : ''), null, () => activate(s.sid));
   row.style.setProperty('--gc', acc.color);
   row.dataset.state = s.st.perms.length ? 'ask' : (s.st.busy ? 'busy' : (s.unread ? 'unread' : 'idle'));
   row.title = `${sessName(s)} · ${acc.label}\n${s.cwd}${n <= 9 ? `  (Ctrl+${n})` : ''}`;
@@ -18,8 +18,56 @@ function sessionRow(s, n) {
   // Soldaki nokta oturumun hesabını gösterir.
   const dot = el('span', 'adot');
   dot.title = acc.label;
-  row.append(dot, el('span', 'nm', sessName(s)), el('span', 'st'), more);
+  const state = row.dataset.state;
+  const st = el('span', 'st');
+  if (state === 'busy') { st.classList.add('spark'); st.innerHTML = sparkSvg(); st.title = T('Claude çalışıyor'); }
+  else if (state === 'ask') { st.textContent = '!'; st.title = T('Yanıt bekliyor'); }
+  else if (state === 'unread') st.title = T('Okunmamış');
+  row.append(dot, el('span', 'nm', sessName(s)), st, more);
+  row.draggable = true;
+  row.dataset.sid = s.sid;
+  row.addEventListener('dragstart', (ev) => { ev.dataTransfer.setData('text/x-session', s.sid); ev.dataTransfer.effectAllowed = 'move'; dragSid = s.sid; row.classList.add('dragging'); });
+  row.addEventListener('dragend', () => { dragSid = null; row.classList.remove('dragging'); clearDropMarks(); });
   return row;
+}
+
+// ---------- sürükleyerek sabitleme ve sıralama ----------
+let dragSid = null;
+function pinOrder() { try { return JSON.parse(localStorage.getItem('duo.pinorder') || '[]'); } catch { return []; } }
+function clearDropMarks() { for (const x of document.querySelectorAll('#groups .dropbefore, #groups .dropafter, #groups .droptarget')) x.classList.remove('dropbefore', 'dropafter', 'droptarget'); }
+// Bir bölüm bırakma hedefi olur: "pin" bölümüne bırakılan oturum sabitlenir (bırakıldığı sıraya), diğerlerine bırakılan sabitlemeden çıkar.
+function wireDropZone(g, key) {
+  const target = (ev) => {
+    const row = ev.target.closest && ev.target.closest('.srow');
+    if (key !== 'pin' || !row || row.dataset.sid === dragSid) return null;
+    const r = row.getBoundingClientRect();
+    return { row, after: ev.clientY > r.top + r.height / 2 };
+  };
+  g.addEventListener('dragover', (ev) => {
+    const s = A.sess.get(dragSid);
+    if (!s || s.archived || (key !== 'pin' && !s.pinned)) return;
+    ev.preventDefault(); ev.dataTransfer.dropEffect = 'move';
+    clearDropMarks();
+    const t = target(ev);
+    if (t) t.row.classList.add(t.after ? 'dropafter' : 'dropbefore'); else g.classList.add('droptarget');
+  });
+  g.addEventListener('dragleave', (ev) => { if (!g.contains(ev.relatedTarget)) clearDropMarks(); });
+  g.addEventListener('drop', async (ev) => {
+    const s = A.sess.get(dragSid);
+    if (!s) return;
+    ev.preventDefault();
+    const t = target(ev);
+    clearDropMarks();
+    if (key === 'pin') {
+      const order = pinOrder().filter((id) => id !== s.sid && A.sess.has(id));
+      for (const x of A.sess.values()) if (x.pinned && x.sid !== s.sid && !order.includes(x.sid)) order.push(x.sid);
+      let at = t ? order.indexOf(t.row.dataset.sid) + (t.after ? 1 : 0) : order.length;
+      if (at < 0) at = order.length;
+      order.splice(at, 0, s.sid);
+      localStorage.setItem('duo.pinorder', JSON.stringify(order));
+      if (!s.pinned) await updateSession(s, { pinned: true }); else renderSide();
+    } else if (s.pinned) await updateSession(s, { pinned: false });
+  });
 }
 
 function renderSide() {
@@ -43,21 +91,43 @@ function renderSide() {
   const mine = [...A.sess.values()].filter((s) => s.account === A.current);
   const all = mine.filter((s) => !s.archived);
   const archived = mine.filter((s) => s.archived);
-  const section = (key, title, list) => {
-    if (!list.length) return;
+  const section = (key, title, list, opts = {}) => {
+    if (!list.length && !opts.dropHint) return;
     const g = el('div', 'group' + (A.closedGroups.has(key) ? ' closed' : ''));
+    wireDropZone(g, key);
     const head = el('div', 'ghead');
     const tg = btn('gtoggle', null, () => { if (A.closedGroups.has(key)) A.closedGroups.delete(key); else A.closedGroups.add(key); renderSide(); });
     tg.setAttribute('aria-expanded', String(!A.closedGroups.has(key)));
     tg.append(title, icon('chev'));
+    if (opts.title) tg.title = opts.title;
     head.append(tg);
+    if (opts.cwd) {
+      // Proje başlığındaki "+": aynı klasörde yeni oturum.
+      const add = btn('add', null, () => newSession(A.current, opts.cwd));
+      add.append(icon('plus')); add.title = T('Bu klasörde yeni oturum'); add.setAttribute('aria-label', T('Bu klasörde yeni oturum'));
+      head.append(el('span', 'grow'), add);
+    }
     g.append(head);
     for (const s of list) { A.order.push(s.sid); g.append(sessionRow(s, A.order.length)); }
     box.append(g);
   };
-  section('pin', T('Sabitlenmiş'), all.filter((s) => s.pinned));
-  // En son ileti gönderilen oturum en üstte.
-  section('recent', T('Son oturumlar'), all.filter((s) => !s.pinned).sort((a, b) => (b.lastUsed || 0) - (a.lastUsed || 0)));
+  const byRecent = (a, b) => (b.lastUsed || 0) - (a.lastUsed || 0);
+  // Sabitlenenler: sürükleyerek verilen sırada, sırası olmayanlar sonda.
+  const order = pinOrder();
+  const rank = (s) => { const i = order.indexOf(s.sid); return i === -1 ? 1e6 : i; };
+  section('pin', T('Sabitlenmiş'), all.filter((s) => s.pinned).sort((a, b) => rank(a) - rank(b) || byRecent(a, b)));
+  const rest = all.filter((s) => !s.pinned).sort(byRecent);
+  if (A.settings.groupByProject === false) section('recent', T('Son oturumlar'), rest);
+  else {
+    // Projeye (klasöre) göre gruplar; en son kullanılan proje üstte.
+    const groups = new Map();
+    for (const s of rest) {
+      const key = s.cwd.replace(/[\\/]+$/, '').toLowerCase();
+      if (!groups.has(key)) groups.set(key, { cwd: s.cwd, list: [] });
+      groups.get(key).list.push(s);
+    }
+    for (const [key, gr] of groups) section('p:' + key, baseName(gr.cwd), gr.list, { title: gr.cwd, cwd: gr.cwd });
+  }
   if (!all.length) box.append(el('div', 'gempty', T('Oturum yok')));
   section('arch', T('Arşiv'), archived);
 }
@@ -95,14 +165,23 @@ function renderAccounts() {
   row.title = `${acc.label}${a.email ? ' — ' + a.email : ''}\n${T('Ayar klasörü')}: ${acc.configDir}`;
   const who = el('span', 'who');
   const p = usagePeak(A.usage[aid]);
-  who.append(el('b', '', acc.label), el('span', '', ' · ' + accountName(aid) + (p ? ` · %${p.pct}` : '')));
+  who.append(el('b', '', acc.label), el('span', '', ' · ' + accountName(aid)));
   row.append(el('span', 'avatar', a.loggedIn && a.email ? a.email[0].toUpperCase() : acc.label.slice(0, 1).toUpperCase()), who);
   // Başka bir hesapta bekleyen oturum varsa küçük bir nokta gösterilir.
   const others = Object.keys(A.accounts).filter((id) => id !== aid).reduce((n, id) => n + waitingElsewhere(id), 0);
   if (others) { const d = el('span', 'adot wait'); d.title = T('Başka hesapta {0} oturum yanıt bekliyor', others); row.append(d); }
-  row.append(usageRing(aid), icon('chev'));
+  row.append(icon('chev'));
   row.addEventListener('click', () => accountMenu(row));
-  box.append(row);
+  // Kullanım halkası ayrı bir düğmedir: tıklayınca doğrudan kullanım ve sınırlar açılır.
+  const ring = btn('ringbtn', null, () => { if (a.loggedIn) openUsage(aid); else openLogin(aid); });
+  const rg = usageRing(aid);
+  ring.append(rg);
+  ring.title = a.loggedIn ? (rg.title || T('Kullanım ve sınırlar')) : T('Giriş yap');
+  ring.setAttribute('aria-label', T('Kullanım ve sınırlar') + (p ? ` (%${p.pct})` : ''));
+  rg.removeAttribute('title');
+  const bar = el('div', 'acctbar');
+  bar.append(row, ring);
+  box.append(bar);
 }
 
 // Hesap değişince liste o hesabın oturumlarına döner ve en son kullanılanı açılır;

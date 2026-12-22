@@ -73,6 +73,8 @@ const ICONS = {
   back: '<path d="M12 5.5 7.5 10l4.5 4.5"/>',
   up: '<path d="M10 15.5v-11M5.5 9 10 4.5 14.5 9"/>',
   close: '<path d="m5.5 5.5 9 9M14.5 5.5l-9 9"/>',
+  split: '<rect x="3" y="4" width="14" height="12" rx="2"/><path d="M10 4v12"/>',
+  arrowdown: '<path d="M10 4.5v11M5.5 11l4.5 4.5 4.5-4.5"/>',
   terminal: '<rect x="3" y="4.5" width="14" height="11" rx="2"/><path d="m6.5 8.3 2 1.7-2 1.7M10.5 12h3"/>',
   search: '<circle cx="9" cy="9" r="4.5"/><path d="m12.5 12.5 3.5 3.5"/>',
   task: '<rect x="3.5" y="4.5" width="13" height="11" rx="2"/><path d="m7 8.5 2 1.8-2 1.8M11 12.2h2.5"/>',

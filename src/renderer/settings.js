@@ -54,9 +54,17 @@ async function saveDuo(patch) {
   applyDuoSettings();
 }
 // Yazı boyutu gibi görünümü etkileyen Tandem ayarlarını uygular.
+const CHAT_WIDTHS = { narrow: '720px', normal: '860px', wide: '1080px', full: '100%' };
+const lightQuery = window.matchMedia('(prefers-color-scheme: light)');
 function applyDuoSettings() {
-  document.documentElement.style.setProperty('--chat-zoom', String((A.settings.zoom || 100) / 100));
+  const root = document.documentElement;
+  root.style.setProperty('--chat-zoom', String((A.settings.zoom || 100) / 100));
+  root.style.setProperty('--chat-w', CHAT_WIDTHS[A.settings.chatWidth] || CHAT_WIDTHS.normal);
+  // Tema: koyu (varsayılan), açık ya da Windows'un uygulama temasıyla aynı.
+  const theme = A.settings.theme === 'system' ? (lightQuery.matches ? 'light' : 'dark') : (A.settings.theme === 'light' ? 'light' : 'dark');
+  if (theme === 'light') root.dataset.theme = 'light'; else delete root.dataset.theme;
 }
+lightQuery.addEventListener('change', () => { if (A.settings && A.settings.theme === 'system') applyDuoSettings(); });
 
 function renderSettings() {
   const nav = $('#setNav');
@@ -74,6 +82,10 @@ function renderSettings() {
 function tabGeneral(pane) {
   pane.append(el('h3', '', T('Görünüm ve davranış')));
   pane.append(setRow(T('Dil'), null, setSelect([['tr', 'Türkçe'], ['en', 'English']], A.settings.lang, (v) => setLang(v), T('Dil'))));
+  pane.append(setRow(T('Tema'), T('Sistem seçeneği Windows\'un uygulama temasını izler'), setSelect([['dark', T('Koyu')], ['light', T('Açık')], ['system', T('Sistemle aynı')]], A.settings.theme || 'dark', (v) => saveDuo({ theme: v }), T('Tema'))));
+  pane.append(setRow(T('Sohbet genişliği'), T('Geniş ekranda sohbet sütununun ne kadar yer kaplayacağı'), setSelect([['narrow', T('Dar')], ['normal', T('Normal')], ['wide', T('Geniş')], ['full', T('Tam genişlik')]], A.settings.chatWidth || 'normal', (v) => saveDuo({ chatWidth: v }), T('Sohbet genişliği'))));
+  pane.append(setRow(T('Oturumları projeye göre grupla'), T('Sol çubukta oturumlar klasör adının altında toplanır'), setSwitch(A.settings.groupByProject !== false, async (on) => { await saveDuo({ groupByProject: on }); renderSide(); renderSettings(); }, T('Oturumları projeye göre grupla'))));
+  pane.append(setRow(T('Kısayollar'), T('Tüm klavye kısayollarının listesi (Ctrl+/)'), btn('ghost', T('Göster'), () => { closeSettings(); openShortcuts(); })));
   pane.append(setRow(T('Yazı boyutu'), T('Sohbet ve yazı kutusundaki metin'), setSelect([[90, T('Küçük')], [100, T('Normal')], [110, T('Büyük')], [125, T('Çok büyük')]], A.settings.zoom || 100, (v) => saveDuo({ zoom: Number(v) }), T('Yazı boyutu'))));
   pane.append(setRow(T('İleti gönderme tuşu'), T('Diğer tuş yeni satır açar'), setSelect([['enter', T('Enter gönderir')], ['ctrlEnter', T('Ctrl+Enter gönderir')]], A.settings.sendKey || 'enter', (v) => saveDuo({ sendKey: v }), T('İleti gönderme tuşu'))));
   pane.append(setRow(T('Bildirimler'), T('İş bitince ya da izin beklenince haber ver'), setSwitch(A.settings.notify, async (on) => { await requestNotify(on); renderSettings(); }, T('Bildirimler'))));
