@@ -208,7 +208,7 @@ async function main() {
   $('#ctxToggle').addEventListener('click', () => setCtx(false));
   $('#ctxShow').addEventListener('click', () => setCtx(true));
   $('#ctxBack').addEventListener('click', () => closeDetail());
-  document.addEventListener('mousedown', (ev) => { if (!$('#menu').hidden && !$('#menu').contains(ev.target)) closeMenu(); });
+  document.addEventListener('mousedown', menuPointerDown);
   wireContextMenu();
   wirePanelResize();
   // Sohbetteki bağlantılar varsayılan tarayıcıda açılır.

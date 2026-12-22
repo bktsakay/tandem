@@ -107,7 +107,13 @@ function toast(msg) {
 // items: { label, sub, checked, danger, disabled, right, key, onClick, submenu } | { head } | 'hr'
 // key: menü açıkken basılınca öğeyi çalıştıran tuş ('p', 'backspace'…). submenu: alt öğeleri döndüren işlev.
 let menuKeys = {};
+let menuAnchor = null; // menüyü açan düğme
+let menuSkip = null;   // az önce kendi menüsünü kapatan düğme: aynı tıklama menüyü yeniden açmasın
 function openMenu(anchor, items, opts = {}) {
+  // Menüsü açık olan düğmeye yeniden tıklanınca menü kapanır (yeniden açılmaz).
+  if (menuSkip && menuSkip === anchor) { menuSkip = null; return; }
+  menuSkip = null;
+  menuAnchor = anchor && anchor.nodeType === 1 ? anchor : null;
   const menu = $('#menu');
   menu.textContent = '';
   menuKeys = {};
@@ -149,7 +155,19 @@ function openMenu(anchor, items, opts = {}) {
   const first = menu.querySelector('button:not(:disabled)');
   if (first && !opts.noFocus) first.focus();
 }
-function closeMenu() { $('#menu').hidden = true; menuKeys = {}; }
+function closeMenu() { $('#menu').hidden = true; menuKeys = {}; menuAnchor = null; }
+// Menü dışına basılınca menü kapanır. Basılan yer menüyü açan düğmeyse, ardından gelen tıklama menüyü yeniden açmaz.
+function menuPointerDown(ev) {
+  menuSkip = null;
+  const menu = $('#menu');
+  if (menu.hidden || menu.contains(ev.target)) return;
+  const anchor = menuAnchor;
+  closeMenu();
+  if (anchor && anchor.contains(ev.target)) {
+    menuSkip = anchor;
+    setTimeout(() => { if (menuSkip === anchor) menuSkip = null; }, 1500);
+  }
+}
 // Menü açıkken: ok tuşlarıyla gezinme ve öğelerin kısayol tuşları.
 document.addEventListener('keydown', (ev) => {
   const menu = $('#menu');
