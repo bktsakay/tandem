@@ -73,8 +73,10 @@ function runOnce(account, args, timeoutMs = 20000) {
 
 class Chat {
   // on(event, payload): 'msg' (CLI iletisi), 'perm' (izin sorusu), 'permdone', 'state', 'exit'
-  constructor({ sid, account, cwd, resumeId, on }) {
+  constructor({ sid, account, cwd, resumeId, effort, on }) {
     this.sid = sid; this.account = account; this.cwd = cwd; this.on = on;
+    this.effort = effort || null;      // null = Claude Code'un varsayılanı
+    this.spawnEffort = null;           // çalışan sürecin açıldığı efor
     this.claudeId = resumeId || null;
     this.proc = null; this.buf = '';
     this.busy = false; this.model = null; this.mode = 'default'; this.models = [];
@@ -90,7 +92,7 @@ class Chat {
   state() {
     return {
       running: this.running, busy: this.busy, model: this.model, mode: this.mode, models: this.models,
-      rc: this.rc, claudeId: this.claudeId, cwd: this.cwd,
+      rc: this.rc, claudeId: this.claudeId, cwd: this.cwd, effort: this.effort,
       perms: [...this.perms.values()],
     };
   }
@@ -105,6 +107,9 @@ class Chat {
     // Süren sohbet varsa oradan devam et (kimlik UUID değilse ya da önceki deneme başarısızsa yeni sohbet).
     const resume = this.claudeId && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(this.claudeId) ? this.claudeId : null;
     if (resume) args.push('--resume', resume);
+    // Efor yalnız açılışta verilebiliyor (--effort); değişince süreç sohbete devam ederek yeniden açılır.
+    if (this.effort) args.push('--effort', this.effort);
+    this.spawnEffort = this.effort;
     const startedAt = Date.now();
     this.gotTurn = false;
     if (this.account.configDir) { try { fs.mkdirSync(this.account.configDir, { recursive: true }); } catch { /* CLI oluşturur */ } }
@@ -139,7 +144,7 @@ class Chat {
       this.emitState();
     });
     this.request({ subtype: 'initialize', hooks: null }).then((r) => {
-      if (Array.isArray(r.models)) this.models = r.models.map((m) => ({ value: m.value, name: m.displayName, desc: m.description }));
+      if (Array.isArray(r.models)) this.models = r.models.map((m) => ({ value: m.value, name: m.displayName, desc: m.description, efforts: m.supportsEffort ? (m.supportedEffortLevels || []) : [] }));
       if (r.current_permission_mode) this.mode = r.current_permission_mode;
       this.emitState();
     }).catch(() => { /* süreç kapanmış olabilir */ });
@@ -240,6 +245,7 @@ class Chat {
   // Kullanıcı iletisi: metin + ekler. Görseller ileti içine gömülür; büyük
   // görseller ve diğer dosyalar yol olarak eklenir (Claude dosyayı yoldan okur).
   send(text, files) {
+    if (this.proc && !this.busy && this.spawnEffort !== this.effort) this.stop(); // yeni eforla yeniden aç
     const st = this.start();
     if (!st.ok) return st;
     const content = [];
@@ -295,6 +301,39 @@ class Chat {
   async setMode(mode) {
     try { await this.request({ subtype: 'set_permission_mode', mode }); this.mode = mode; this.emitState(); return { ok: true }; }
     catch (e) { return { ok: false, error: e.message }; }
+  }
+
+  setEffort(effort) {
+    this.effort = effort || null;
+    // Boştaysa hemen yeni eforla yeniden aç; çalışıyorsa bir sonraki iletide uygulanır.
+    if (this.proc && !this.busy && this.spawnEffort !== this.effort) { this.stop(); this.start(); }
+    this.emitState();
+    return { ok: true, pending: !!this.proc && this.spawnEffort !== this.effort };
+  }
+
+  // Hesabın kullanım sınırları (5 saatlik, haftalık) ve sıfırlanma zamanları.
+  async usage() {
+    const st = this.start();
+    if (!st.ok) return st;
+    try {
+      const r = await this.request({ subtype: 'get_usage' }, 20000);
+      const pick = (x) => (x ? { utilization: x.utilization, resets_at: x.resets_at } : null);
+      const rl = r.rate_limits || {};
+      return {
+        ok: true, plan: r.subscription_type || '', available: !!r.rate_limits_available,
+        five_hour: pick(rl.five_hour), seven_day: pick(rl.seven_day),
+        seven_day_opus: pick(rl.seven_day_opus), seven_day_sonnet: pick(rl.seven_day_sonnet),
+        extra: rl.extra_usage ? { enabled: !!rl.extra_usage.is_enabled, utilization: rl.extra_usage.utilization, used: rl.extra_usage.used_credits, limit: rl.extra_usage.monthly_limit, currency: rl.extra_usage.currency } : null,
+      };
+    } catch (e) { return { ok: false, error: e.message }; }
+  }
+
+  async contextUsage() {
+    if (!this.proc) return { ok: false };
+    try {
+      const r = await this.request({ subtype: 'get_context_usage' }, 15000);
+      return { ok: true, percentage: r.percentage, total: r.totalTokens, max: r.maxTokens };
+    } catch (e) { return { ok: false, error: e.message }; }
   }
 
   async setModel(model) {

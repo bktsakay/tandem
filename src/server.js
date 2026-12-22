@@ -1,5 +1,5 @@
 'use strict';
-// Claude İkili — yerel sunucu.
+// Claude Duo — yerel sunucu.
 // Resmi `claude` CLI'ını hesap başına ayrı ayar klasörüyle, sohbet kipinde
 // çalıştırır ve arayüzü yalnız bu bilgisayara (127.0.0.1) açık, belirteçle
 // korunan bir sayfadan sunar. Giriş/çıkış CLI'ın kendi `claude auth` komutuyla
@@ -105,7 +105,7 @@ function getChat(sid) {
   const meta = findSession(sid);
   if (!meta) return null;
   chat = new Chat({
-    sid, account: ACCOUNTS[meta.account], cwd: meta.cwd, resumeId: meta.claudeId || null,
+    sid, account: ACCOUNTS[meta.account], cwd: meta.cwd, resumeId: meta.claudeId || null, effort: meta.effort || null,
     on: (ev, data) => {
       if (ev === 'msg') {
         let m = data;
@@ -161,6 +161,30 @@ async function authStatus(accountId) {
     const j = JSON.parse(r.out.slice(r.out.indexOf('{'), r.out.lastIndexOf('}') + 1));
     return { loggedIn: !!j.loggedIn, method: j.authMethod || '', email: j.email || '', org: j.orgName || '', plan: j.subscriptionType || '' };
   } catch { return { loggedIn: false, error: r.error || 'Durum okunamadı' }; }
+}
+// Kullanım bilgisi CLI'dan sorulur: o hesabın çalışan bir sohbeti varsa o, yoksa kısa ömürlü bir süreç.
+async function accountUsage(accountId) {
+  const acc = ACCOUNTS[accountId];
+  if (!acc) return { ok: false, error: 'Bilinmeyen hesap.' };
+  const live = store.sessions.filter((s) => s.account === accountId).map((s) => chats.get(s.sid)).find((c) => c && c.running);
+  if (live) return live.usage();
+  const { Chat: TempChat } = require('./claude');
+  const tmp = new TempChat({ sid: 'kullanim', account: acc, cwd: HOME, on: () => {} });
+  try { return await tmp.usage(); } finally { tmp.stop(); }
+}
+// Windows'un kendi klasör seçme penceresi (scripts/klasor-sec.ps1). Seçilen yolu,
+// iptalde null döndürür; açılamazsa arayüz kendi klasör penceresine düşer.
+function pickFolderNative(title, current) {
+  return new Promise((resolve) => {
+    const args = ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'scripts', 'klasor-sec.ps1'), '-Baslik', title || 'Klasör seç'];
+    if (current && isDir(current)) args.push('-Baslangic', current);
+    execFile('powershell.exe', args, { windowsHide: true, encoding: 'utf8', timeout: 15 * 60 * 1000 }, (err, out, stderr) => {
+      if (err && (stderr || '').trim()) return resolve({ ok: false, error: String(stderr).trim().split('\n')[0] });
+      if (err && err.code === 'ENOENT') return resolve({ ok: false, error: 'PowerShell bulunamadı' });
+      const dir = String(out || '').trim();
+      resolve({ ok: true, path: dir && isDir(dir) ? path.resolve(dir) : null });
+    });
+  });
 }
 function killAuth() {
   const a = authPty;
@@ -323,6 +347,14 @@ async function api(p, body) {
     case '/api/interrupt': { const c = chats.get(sid); return c ? c.interrupt() : { ok: true }; }
     case '/api/mode': { const c = getChat(sid); if (!c) return { ok: false }; const st = c.start(); return st.ok ? c.setMode(String(body.mode)) : st; }
     case '/api/model': { const c = getChat(sid); if (!c) return { ok: false }; const st = c.start(); return st.ok ? c.setModel(String(body.model)) : st; }
+    case '/api/effort': {
+      const meta = findSession(sid);
+      const c = getChat(sid);
+      if (!meta || !c) return { ok: false, error: 'Oturum bulunamadı.' };
+      const effort = ['low', 'medium', 'high', 'xhigh', 'max'].includes(body.effort) ? body.effort : null;
+      meta.effort = effort; saveStore();
+      return c.setEffort(effort);
+    }
     case '/api/rc': { const c = getChat(sid); return c ? c.setRemoteControl(!!body.enabled) : { ok: false, error: 'Oturum bulunamadı.' }; }
     case '/api/open-session': { // oturumu hazırla (CLI'ı başlat) ve durumunu döndür
       const c = getChat(sid);
@@ -344,6 +376,7 @@ async function api(p, body) {
       saveStore();
       return { ok: true, session: meta };
     }
+    case '/api/pick': return pickFolderNative(typeof body.title === 'string' ? body.title.slice(0, 120) : '', typeof body.current === 'string' ? body.current : '');
     case '/api/forget': { store.recents = store.recents.filter((d) => d !== body.dir); saveStore(); return store.recents.filter(isDir); }
     case '/api/remove': { if (inTmp(body.file)) { try { fs.unlinkSync(path.resolve(body.file)); } catch { /* geç */ } } return { ok: true }; }
     case '/api/open': {
@@ -407,6 +440,8 @@ async function handle(req, res) {
       if (p === '/api/recents') return json(res, 200, store.recents.filter(isDir));
       if (p === '/api/history') return json(res, 200, findSession(url.searchParams.get('sid') || '') ? readHist(url.searchParams.get('sid')) : []);
       if (p === '/api/git') { const mt = findSession(url.searchParams.get('sid') || ''); return json(res, 200, mt ? await gitInfo(mt.cwd) : {}); }
+      if (p === '/api/context') { const c = chats.get(url.searchParams.get('sid') || ''); return json(res, 200, c ? await c.contextUsage() : { ok: false }); }
+      if (p === '/api/usage') return json(res, 200, await accountUsage(url.searchParams.get('account') || ''));
       if (p === '/api/auth/status') return json(res, 200, await authStatus(url.searchParams.get('account') || ''));
       if (p === '/api/tmp') { // gönderilmiş görsellerin önizlemesi (yalnız kendi geçici klasörümüz)
         const f = url.searchParams.get('f') || '';

@@ -54,6 +54,8 @@ const MODES = [
   ['plan', 'Plan kipi', 'Önce plan yapar, değişiklik yapmaz'],
   ['auto', 'Otomatik', 'Güvenli işlemleri kendisi onaylar'],
 ];
+const EFFORTS = { low: 'Düşük', medium: 'Orta', high: 'Yüksek', xhigh: 'Çok yüksek', max: 'En yüksek' };
+const EFFORT_HINT = { low: 'En hızlı, en az düşünür', medium: 'Dengeli', high: 'Daha derin düşünür', xhigh: 'Zor işler için', max: 'En derin; en yavaş ve en çok kullanım' };
 const modeName = (m) => (MODES.find((x) => x[0] === m) || [m, m])[1];
 
 let accounts = {};            // a1/a2 -> { label, configDir }
@@ -115,7 +117,8 @@ function createSession(meta) {
   $('#panes').appendChild(pane);
   const s = {
     sid, account, cwd: meta.cwd, pane, loaded: false, opened: false,
-    st: { running: false, busy: false, model: null, mode: 'default', models: [], rc: { state: 'off', url: '', detail: '' }, perms: [] },
+    st: { running: false, busy: false, model: null, mode: 'default', models: [], rc: { state: 'off', url: '', detail: '' }, perms: [], effort: meta.effort || null },
+    ctxUse: null,
     atts: [], unread: false, rcBusy: false, git: {}, files: [], tasks: new Map(),
     ta: $('.composer textarea', pane), sendBtn: $('.send', pane), composer: $('.composer', pane), attsBox: $('.atts', pane),
   };
@@ -135,7 +138,7 @@ function createSession(meta) {
     },
     onTurnEnd: (replay) => {
       for (const t of s.tasks.values()) if (t.status === 'run') t.status = 'ok';
-      if (!replay) refreshGit(s);
+      if (!replay) { refreshGit(s); refreshContext(s); }
     },
   });
   sess.set(sid, s);
@@ -195,6 +198,12 @@ async function refreshGit(s) {
   if (s.sid === activeSid) renderCtx();
 }
 
+async function refreshContext(s) {
+  const r = await ikili.context(s.sid).catch(() => null);
+  s.ctxUse = r && r.ok ? r : null;
+  if (s.sid === activeSid) renderCtx();
+}
+
 async function activate(sid) {
   const s = sess.get(sid);
   if (!s) return;
@@ -212,6 +221,7 @@ async function activate(sid) {
   }
   ensureOpen(s);
   refreshGit(s);
+  refreshContext(s);
   s.view.scrollDown(true);
   s.ta.focus();
 }
@@ -230,6 +240,7 @@ function syncFoot(s) {
   $('.t', br).textContent = s.git.branch || '';
   $('.f-model .t', s.pane).textContent = modelLabel(s);
   $('.f-mode .t', s.pane).textContent = modeName(s.st.mode);
+  $('.f-effort .t', s.pane).textContent = s.st.effort ? EFFORTS[s.st.effort] || s.st.effort : 'Efor: varsayılan';
 }
 
 function syncComposer(s) {
@@ -309,6 +320,9 @@ function renderAccounts() {
       } else {
         items.push({ label: 'Giriş yap', sub: 'Tarayıcıda açılır; Google ile devam edebilirsin', onClick: () => openLogin(aid) });
       }
+      items.push('hr');
+      items.push({ label: 'Kullanım ve sınırlar', sub: 'Kalan kullanım ve sıfırlanma zamanı', onClick: () => openUsage(aid) });
+      items.push({ label: 'Hesap ayarları', sub: 'claude.ai ayarlar sayfası (tarayıcıda)', onClick: () => ikili.openExternal('https://claude.ai/settings/account') });
       items.push('hr', { label: 'Yeni oturum', onClick: () => openPicker({ mode: 'new', account: aid }) });
       openMenu(row, items, { up: true });
     });
@@ -350,6 +364,7 @@ function renderCtx() {
   c1.append(crow('folder', baseName(s.cwd), { sub: s.cwd, onClick: () => ikili.openFolder(s.cwd), title: 'Klasörü Dosya Gezgini\'nde aç' }));
   if (s.git.branch) c1.append(crow('branch', s.git.branch));
   c1.append(crow('user', acc.label, { sub: a.loggedIn ? (a.email || 'giriş yapıldı') : 'giriş yapılmadı' }));
+  if (s.ctxUse) c1.append(crow('task', 'Bağlam', { right: `%${s.ctxUse.percentage} · ${Math.round(s.ctxUse.total / 1000).toLocaleString('tr-TR')} B / ${Math.round(s.ctxUse.max / 1000).toLocaleString('tr-TR')} B` }));
   const rc = s.st.rc || { state: 'off' };
   const on = rc.state === 'on';
   const sw = btn('switch', null, async () => {
@@ -437,9 +452,9 @@ function syncAll() {
   const name = $('#titleName');
   name.textContent = '';
   if (s) name.append(baseName(s.cwd), el('i', '', '  ·  ' + accounts[s.account].label));
-  else name.textContent = 'Claude İkili';
+  else name.textContent = 'Claude Duo';
   $('#titlePath').textContent = s ? s.cwd : '';
-  document.title = 'Claude İkili';
+  document.title = 'Claude Duo';
   for (const x of sess.values()) syncComposer(x);
   renderSide();
   renderAccounts();
@@ -493,7 +508,81 @@ function closeLogin(cancel = true) {
   if (aid) refreshAuth(aid);
 }
 
-// ---------- klasör seçme penceresi ----------
+// ---------- kullanım penceresi ----------
+function fmtReset(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d)) return '';
+  const now = new Date();
+  const mins = Math.max(0, Math.round((d - now) / 60000));
+  const left = mins < 60 ? `${mins} dk` : (mins < 48 * 60 ? `${Math.floor(mins / 60)} sa ${mins % 60} dk` : `${Math.round(mins / 1440)} gün`);
+  const sameDay = d.toDateString() === now.toDateString();
+  const when = sameDay ? `bugün ${d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}` : d.toLocaleString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  return `Sıfırlanma: ${when} (${left} sonra)`;
+}
+function meter(title, x) {
+  const used = Math.max(0, Math.min(100, Math.round(Number(x.utilization) || 0)));
+  const m = el('div', 'meter');
+  const top = el('div', 'mtop');
+  top.append(el('b', '', title), el('span', '', `%${used} kullanıldı · %${100 - used} kaldı`));
+  const track = el('div', 'track');
+  const fill = el('div', 'fill' + (used >= 100 ? ' full' : (used >= 80 ? ' warn' : '')));
+  fill.style.width = used + '%';
+  track.append(fill);
+  track.setAttribute('role', 'progressbar'); track.setAttribute('aria-valuenow', String(used)); track.setAttribute('aria-valuemin', '0'); track.setAttribute('aria-valuemax', '100'); track.setAttribute('aria-label', title);
+  m.append(top, track);
+  const r = fmtReset(x.resets_at);
+  if (r) m.append(el('div', 'mreset', r));
+  return m;
+}
+async function openUsage(aid) {
+  const body = $('#usageBody');
+  $('#usageTitle').textContent = `${accounts[aid].label} — kullanım ve sınırlar`;
+  body.textContent = '';
+  body.append(el('div', 'plan', 'Claude Code\'dan okunuyor…'));
+  $('#usage').hidden = false;
+  const u = await ikili.usage(aid);
+  if ($('#usage').hidden) return;
+  body.textContent = '';
+  if (!u.ok) { body.append(el('div', 'err', u.error || 'Kullanım bilgisi alınamadı.')); return; }
+  const a = auth[aid] || {};
+  const plan = el('div', 'plan');
+  plan.append(a.email ? a.email + ' · ' : '', 'Plan: ', el('b', '', u.plan || 'bilinmiyor'));
+  body.append(plan);
+  if (!u.available || (!u.five_hour && !u.seven_day)) { body.append(el('div', 'plan', 'Bu hesap için sınır bilgisi yok (giriş yapılmamış olabilir ya da plan sınır bildirmiyor).')); return; }
+  if (u.five_hour) body.append(meter('5 saatlik oturum', u.five_hour));
+  if (u.seven_day) body.append(meter('Haftalık (tüm modeller)', u.seven_day));
+  if (u.seven_day_opus) body.append(meter('Haftalık — Opus', u.seven_day_opus));
+  if (u.seven_day_sonnet) body.append(meter('Haftalık — Sonnet', u.seven_day_sonnet));
+  if (u.extra && u.extra.enabled) body.append(meter('Ek kullanım (aylık)', { utilization: u.extra.utilization }));
+}
+function closeUsage() { $('#usage').hidden = true; }
+
+// ---------- klasör seçimi ----------
+// Önce Windows'un kendi klasör penceresi açılır; açılamazsa uygulamanın penceresine düşülür.
+let picking = false;
+async function openPicker(opts) {
+  if (picking) return;
+  const cur = sess.get(opts.sid || activeSid);
+  const title = opts.mode === 'new' ? `${accounts[opts.account].label} için proje klasörünü seç` : `${baseName(cur.cwd)} yerine yeni klasör seç`;
+  picking = true;
+  toast('Klasör penceresi açılıyor…');
+  const res = await ikili.pick(title, (opts.mode === 'change' && cur ? cur.cwd : recents[0]) || homeDir);
+  picking = false;
+  $('#toast').hidden = true;
+  if (!res.ok) { openPickerFallback(opts); return; }
+  if (!res.path) return; // iptal
+  if (opts.mode === 'new') newSession(opts.account, res.path);
+  else { const s = sess.get(opts.sid); if (s) resetSession(s, res.path); }
+}
+// "Yeni oturum": önce hesap sorulur.
+function startNewSession(anchor) {
+  openMenu(anchor, [{ head: 'Hangi hesapla?' }, ...Object.entries(accounts).map(([aid, acc]) => ({
+    label: acc.label, sub: auth[aid] && auth[aid].loggedIn ? (auth[aid].email || 'giriş yapıldı') : 'giriş yapılmadı',
+    onClick: () => openPicker({ mode: 'new', account: aid }),
+  }))]);
+}
+
 const picker = { mode: 'new', account: 'a1', sid: null, dir: '', parent: null };
 async function pickerGo(dir) {
   const res = await ikili.ls(dir);
@@ -516,7 +605,7 @@ function pickerAccount(aid) {
   picker.account = aid;
   for (const b of $('#pickerAcc').children) b.setAttribute('aria-checked', String(b.dataset.acc === aid));
 }
-function openPicker(opts) {
+function openPickerFallback(opts) {
   Object.assign(picker, { mode: 'new', sid: null }, opts);
   const cur = sess.get(picker.sid || activeSid);
   if (picker.mode === 'change') picker.account = cur.account;
@@ -595,6 +684,18 @@ function wireComposer(s) {
       label: m.name, sub: (m.desc || '').split(' · ').slice(0, 2).join(' · '), checked: m.value === cur,
       onClick: async () => { const r = await ikili.setModel(s.sid, m.value); if (!r.ok) toast(r.error || 'Model değiştirilemedi'); },
     }))], { up: true, alignRight: true });
+  });
+  $('.f-effort', pane).addEventListener('click', (ev) => {
+    const cur = s.st.models.find((m) => m.value === s.st.model) || s.st.models.find((m) => m.value === 'default');
+    const levels = cur && cur.efforts && cur.efforts.length ? cur.efforts : Object.keys(EFFORTS);
+    const pick = async (v) => {
+      const r = await ikili.setEffort(s.sid, v);
+      if (!r.ok) { toast(r.error || 'Efor değiştirilemedi'); return; }
+      s.st.effort = v; syncFoot(s);
+      if (r.pending) toast('Efor, Claude şu anki işi bitirince uygulanacak.');
+    };
+    openMenu(ev.currentTarget, [{ head: 'Efor' }, { label: 'Varsayılan', sub: 'Claude Code\'un kendi ayarı', checked: !s.st.effort, onClick: () => pick(null) },
+      ...levels.map((v) => ({ label: EFFORTS[v] || v, sub: EFFORT_HINT[v], checked: s.st.effort === v, onClick: () => pick(v) }))], { up: true, alignRight: true });
   });
   $('.f-mode', pane).addEventListener('click', (ev) => {
     openMenu(ev.currentTarget, [{ head: 'İzinler' }, ...MODES.map(([v, label, sub]) => ({
@@ -782,7 +883,7 @@ async function main() {
   ikili.on('lost', ({ replaced }) => {
     if (replaced) {
       $('#lostTitle').textContent = 'Başka pencerede açıldı';
-      $('#lostText').textContent = 'Claude İkili başka bir pencerede açık. Bu pencereyi kapatabilirsin.';
+      $('#lostText').textContent = 'Claude Duo başka bir pencerede açık. Bu pencereyi kapatabilirsin.';
     }
     $('#lost').hidden = false;
   });
@@ -792,9 +893,12 @@ async function main() {
     if (first) activate(first.sid); else syncAll();
   });
 
-  const startNew = () => { const s = sess.get(activeSid); openPicker({ mode: 'new', account: s ? s.account : 'a1' }); };
-  $('#newBtn').addEventListener('click', startNew);
-  $('#newBtnTop').addEventListener('click', startNew);
+  $('#newBtn').addEventListener('click', (ev) => startNewSession(ev.currentTarget));
+  $('#newBtnTop').addEventListener('click', (ev) => startNewSession(ev.currentTarget));
+  $('#usageClose').addEventListener('click', closeUsage);
+  $('#usage').addEventListener('mousedown', (ev) => { if (ev.target === $('#usage')) closeUsage(); });
+  $('#usagePage').addEventListener('click', () => ikili.openExternal('https://claude.ai/settings/usage'));
+  $('#usageAccount').addEventListener('click', () => ikili.openExternal('https://claude.ai/settings/account'));
   $('#sideToggle').addEventListener('click', () => setSide(false));
   $('#sideShow').addEventListener('click', () => setSide(true));
   $('#ctxToggle').addEventListener('click', () => setCtx(false));
@@ -810,6 +914,7 @@ async function main() {
   });
   window.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape' && !$('#menu').hidden) { closeMenu(); ev.preventDefault(); ev.stopPropagation(); return; }
+    if (ev.key === 'Escape' && !$('#usage').hidden) { closeUsage(); ev.preventDefault(); ev.stopPropagation(); return; }
     if (ev.key === 'Escape' && !$('#picker').hidden) { closePicker(); ev.preventDefault(); ev.stopPropagation(); return; }
     if (ev.ctrlKey && !ev.shiftKey && !ev.altKey && /^[1-9]$/.test(ev.key) && $('#login').hidden) {
       const order = Object.keys(accounts).flatMap((aid) => [...sess.values()].filter((s) => s.account === aid));

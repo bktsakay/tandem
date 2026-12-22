@@ -35,6 +35,9 @@
     setMode: (sid, mode) => post('/api/mode', { sid, mode }),
     setModel: (sid, model) => post('/api/model', { sid, model }),
     remoteControl: (sid, enabled) => post('/api/rc', { sid, enabled }),
+    setEffort: (sid, effort) => post('/api/effort', { sid, effort }),
+    context: (sid) => get('/api/context?sid=' + encodeURIComponent(sid)),
+    usage: (account) => get('/api/usage?account=' + encodeURIComponent(account)),
 
     authStatus: (account) => get('/api/auth/status?account=' + encodeURIComponent(account)),
     login: (account, cols, rows) => post('/api/auth/login', { account, cols, rows }),
@@ -43,6 +46,7 @@
     authWrite: (d) => sendWs({ t: 'auth-in', d }),
     authResize: (c, r) => sendWs({ t: 'auth-rs', c, r }),
 
+    pick: (title, current) => post('/api/pick', { title, current }),
     ls: (dir) => get('/api/ls?dir=' + encodeURIComponent(dir || '')),
     recents: () => get('/api/recents'),
     openFolder: (dir) => post('/api/open', { dir }),

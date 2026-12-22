@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
-<title>Claude İkili</title>
+<title>Claude Duo</title>
 <link rel="stylesheet" href="/vendor/xterm.css">
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/chat.css">
@@ -100,6 +100,21 @@
   </div>
 </div>
 
+<div id="usage" class="modal" hidden>
+  <div class="dialog usage" role="dialog" aria-modal="true" aria-labelledby="usageTitle">
+    <div class="dhead">
+      <b id="usageTitle">Kullanım</b>
+      <button id="usageClose" class="tool icon" type="button" aria-label="Kapat" data-icon="close"></button>
+    </div>
+    <div id="usageBody" class="usage-body"></div>
+    <div class="dfoot">
+      <span>Sayfalar varsayılan tarayıcında açılır; orada bu hesapla giriş yapmış olman gerekir.</span>
+      <button id="usagePage" class="ghost" type="button">Kullanım sayfası</button>
+      <button id="usageAccount" class="ghost" type="button">Hesap ayarları</button>
+    </div>
+  </div>
+</div>
+
 <template id="paneTpl">
   <section class="pane" role="tabpanel">
     <div class="stage">
@@ -123,6 +138,7 @@
         <span class="grow"></span>
         <button class="fitem f-mode" type="button" title="İzin kipi" aria-haspopup="menu"><span class="t"></span></button>
         <button class="fitem f-model" type="button" title="Model" aria-haspopup="menu"><span class="t"></span></button>
+        <button class="fitem f-effort" type="button" title="Efor (düşünme derinliği)" aria-haspopup="menu"><span class="t"></span></button>
       </div>
     </div>
   </section>

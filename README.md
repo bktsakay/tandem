@@ -1,4 +1,4 @@
-# Claude İkili
+# Claude Duo
 
 Claude Code'u **iki ayrı Claude hesabıyla**, aynı bilgisayarda, yan yana kullanmak için masaüstü arayüzü.
 Terminal görünümü yoktur: solda oturumlar ve hesaplar, ortada sohbet, sağda ortam paneli bulunur.
@@ -15,7 +15,7 @@ verilen ayar klasörüdür:
 
 ## Nasıl açılır
 
-Masaüstündeki **Claude İkili** kısayoluna çift tıkla. Kısayol yoksa ya da klasörü taşıdıysan:
+Masaüstündeki **Claude Duo** kısayoluna çift tıkla. Kısayol yoksa ya da klasörü taşıdıysan:
 
 ```powershell
 npm run kisayol
@@ -48,7 +48,13 @@ Gerekenler: Node.js, Claude Code (`claude` komutu) ve Microsoft Edge (ya da Chro
 - **Görsel gönderme:** kutuya `Ctrl+V` ile yapıştır, sürükle-bırak ya da `+` düğmesi.
   Görsel geçici klasöre (`%TEMP%\claude-ikili`) PNG olarak kaydedilir, kutunun üstünde önizlemesi ve
   kaldırma düğmesi çıkar, gönderilince iletinin içine gömülür. Görsel olmayan dosyalar yol olarak eklenir.
-- **Model ve izin kipi:** yazı kutusunun altından seçilir.
+- **Model, efor ve izin kipi:** yazı kutusunun altından seçilir. Efor yalnız Claude Code açılırken verilebildiği
+  için, değiştirdiğinde Claude arka planda aynı sohbete devam ederek yeniden açılır.
+- **Kullanım ve sınırlar:** sol alttaki hesap menüsünden. 5 saatlik ve haftalık sınırın ne kadarının dolduğunu,
+  ne kadar kaldığını ve ne zaman sıfırlanacağını gösterir (Claude Code'un kendi verisi). Aynı menüde
+  claude.ai hesap ayarları sayfasına bağlantı vardır.
+- **Klasör seçimi:** Windows'un kendi klasör penceresi açılır (`scripts/klasor-sec.ps1`); açılamazsa
+  uygulamanın kendi klasör penceresine düşülür.
 - **Ortam paneli (sağ):** klasör, git dalı, hesap, **Remote Control** anahtarı (açılınca bağlantısı görünür),
   bu sohbette yazılan dosyalar (Çıktılar), git değişiklik sayısı ve arka plan görevleri.
   Bir arka plan görevine (alt ajana) tıklayınca yazışması panelde açılır.
@@ -83,3 +89,4 @@ npm start
 | `src/renderer/chat.js` | Sohbet görünümü: balonlar, araç kartları, izin ve soru kartları |
 | `src/renderer/md.js` | Markdown çizici |
 | `scripts/kisayol-olustur.ps1` | Masaüstü kısayolu |
+| `scripts/klasor-sec.ps1` | Windows'un klasör seçme penceresi |

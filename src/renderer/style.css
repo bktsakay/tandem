@@ -245,3 +245,19 @@ button.crow:hover { background: var(--hover); }
   .side-top button, #bar button, .ctx-top button { -webkit-app-region: no-drag; app-region: no-drag; }
   .ctx-top, body.no-ctx #bar { padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 8px); }
 }
+
+/* ---------- efor ve kullanım ---------- */
+.f-effort { color: var(--muted); }
+.dialog.usage { width: min(520px, 100%); height: auto; max-height: 100%; }
+.usage-body { padding: 4px 18px 10px; display: grid; gap: 16px; }
+.usage-body .plan { color: var(--muted); }
+.usage-body .plan b { color: var(--text); }
+.meter .mtop { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 6px; }
+.meter .mtop b { font-weight: 600; }
+.meter .mtop span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.meter .track { height: 8px; border-radius: 4px; background: #333; overflow: hidden; }
+.meter .fill { height: 100%; border-radius: 4px; background: var(--blue); min-width: 2px; }
+.meter .fill.warn { background: #e0bd6c; } .meter .fill.full { background: var(--danger); }
+.meter .mreset { margin-top: 5px; color: var(--faint); font-size: 12.5px; }
+.usage-body .err { color: var(--danger); }
+.dialog.usage .dfoot > span { white-space: normal; }
