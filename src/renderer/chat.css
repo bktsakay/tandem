@@ -228,3 +228,11 @@ details.think summary { cursor: pointer; user-select: none; }
 .perm .tdetail pre.cmd { position: relative; padding-left: 26px; }
 .perm .tdetail pre.cmd::before { content: "$"; position: absolute; left: 10px; color: var(--faint); user-select: none; }
 .pbtns kbd { margin-left: 8px; font: 10.5px var(--ui); padding: 1px 5px; border-radius: 4px; border: 1px solid currentColor; opacity: .55; }
+
+/* Araç grubu açılınca uzun komut satırları sütunu genişletmesin: satırlar sohbet genişliğinde kalır, taşan metin kırpılır. */
+.chat { overflow-x: hidden; }
+.tgroup, .tool { min-width: 0; max-width: 100%; }
+.tg-body, .tgroup.single > .tg-body { grid-template-columns: minmax(0, 1fr); }
+.tool-head { min-width: 0; }
+.tool-body { min-width: 0; overflow: hidden; }
+.tdetail pre, .tresult { max-width: 100%; overflow-x: auto; }

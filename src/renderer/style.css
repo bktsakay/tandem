@@ -648,3 +648,7 @@ body.split .pane:not(.active) .panehead { background: var(--tint-1); }
 .srow .when { flex: none; color: var(--faint); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .srow.morerow { height: 28px; padding-left: 31px; color: var(--faint); font-size: 12.5px; }
 .srow.morerow:hover { color: var(--text); }
+
+.histothers { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 16px 0; color: var(--muted); font-size: 12.5px; cursor: pointer; }
+.histothers[hidden] { display: none; }
+.histothers input { accent-color: var(--a1); }

@@ -174,6 +174,7 @@ async function main() {
       else if (login.term) login.term.write('\r\n\x1b[33m' + T('Giriş tamamlanmadı. Pencereyi kapatıp yeniden deneyebilirsin.') + '\x1b[0m\r\n');
     }
     refreshAuth(account);
+    refreshCodeConvs(account, true); // giriş değiştiyse soldaki eski sohbetler yeni hesaba göre süzülür
   });
   ikili.on('lost', ({ replaced }) => {
     if (replaced) {

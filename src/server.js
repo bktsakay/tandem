@@ -584,7 +584,7 @@ async function handle(req, res) {
       if (p === '/api/conversations') {
         const mt = findSession(url.searchParams.get('sid') || '');
         if (!mt) return json(res, 200, []);
-        return json(res, 200, project.listConversations(ACCOUNTS[mt.account].configDir, mt.cwd).map((c) => ({ ...c, current: c.id === mt.claudeId })));
+        return json(res, 200, (await project.listConversations(ACCOUNTS[mt.account].configDir, mt.cwd)).map((c) => ({ ...c, current: c.id === mt.claudeId })));
       }
       if (p === '/api/files') { const mt = findSession(url.searchParams.get('sid') || ''); return json(res, 200, mt ? await project.searchFiles(mt.cwd, url.searchParams.get('q') || '') : []); }
       if (p === '/api/diff') { const mt = findSession(url.searchParams.get('sid') || ''); return json(res, 200, mt ? await project.fileDiff(mt.cwd, url.searchParams.get('file') || '') : { ok: false }); }

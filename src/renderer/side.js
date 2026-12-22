@@ -82,8 +82,11 @@ async function refreshCodeConvs(aid, force) {
   if (!force && codeAt[aid] && Date.now() - codeAt[aid] < 60000) return;
   codeAt[aid] = Date.now();
   const r = await ikili.allConversations(aid).catch(() => null);
-  if (r && r.ok) { A.codeConvs[aid] = r.items; if (aid === A.current) renderSide(); }
+  // Aynı ayar klasörünü başka bir hesap da kullanmış olabilir (ör. Claude masaüstü uygulaması başka hesapla açıkken).
+  // Sol çubukta yalnız bu yuvaya girişli hesabın sohbetleri gösterilir; sahibi belirsiz olanlar pencereden açılabilir.
+  if (r && r.ok) { A.codeConvs[aid] = r.items.filter((c) => ownConv(r, c)); if (aid === A.current) renderSide(); }
 }
+const ownConv = (r, c) => !r.known || c.own === 'yes' || c.own === 'cli';
 const shortAgo = (ms) => {
   const d = Math.floor((Date.now() - ms) / 864e5);
   if (d < 1) return T('bugün');

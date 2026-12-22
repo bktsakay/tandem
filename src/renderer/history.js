@@ -1,16 +1,21 @@
 'use strict';
-/* global A, $, el, btn, T, icon, toast, baseName, locale, ikili, activate, newSession, resumeConversation, updateSession, refreshCodeConvs, fmtAgo */
+/* global A, $, el, btn, T, icon, toast, baseName, locale, ikili, activate, newSession, resumeConversation, updateSession, refreshCodeConvs, ownConv, fmtAgo */
 // Claude Code sohbetleri: hesabın bu bilgisayardaki tüm eski sohbetleri (her klasörden). Bir sohbete tıklayınca
 // o klasörde yeni bir oturum açılır ve sohbet kaldığı yerden sürer. Kayıtlar Claude Code'un kendi dosyalarından okunur.
 
-const hist = { aid: null, items: [], query: '' };
+const hist = { aid: null, items: [], query: '', known: false, all: false };
 const foldHist = (t) => String(t || '').replace(/[İIı]/g, 'i').toLowerCase();
 
 function renderAllConversations() {
   const list = $('#histList');
   list.textContent = '';
   const q = foldHist(hist.query).split(/\s+/).filter(Boolean);
-  const shown = hist.items.filter((c) => { const hay = foldHist(c.title + ' ' + c.cwd); return q.every((w) => hay.includes(w)); });
+  // Varsayılan: yalnız bu yuvaya girişli hesabın sohbetleri. Onay kutusu başka hesaba ait ve sahibi belirsiz olanları da gösterir.
+  const pool = hist.all ? hist.items : hist.items.filter((c) => ownConv(hist, c));
+  const others = hist.items.length - hist.items.filter((c) => ownConv(hist, c)).length;
+  $('#histOthers').hidden = !others;
+  $('#histOthersText').textContent = T('Başka hesaba ait ya da sahibi belirsiz {0} sohbeti de göster', others);
+  const shown = pool.filter((c) => { const hay = foldHist(c.title + ' ' + c.cwd); return q.every((w) => hay.includes(w)); });
   $('#histCount').textContent = hist.items.length ? T('{0} sohbet', shown.length) : '';
   if (!shown.length) { list.append(el('div', 'none', hist.items.length ? T('Eşleşen sohbet yok.') : T('Bu hesapla bu bilgisayarda kayıtlı Claude Code sohbeti yok.'))); return; }
   // Klasöre göre gruplar; en son konuşulan klasör üstte.
@@ -24,7 +29,8 @@ function renderAllConversations() {
     for (const c of g.list) {
       const row = btn('conv', null, () => openOldConversation(c, hist.aid));
       const when = Date.now() - c.mtime < 7 * 864e5 ? fmtAgo(c.mtime) : new Date(c.mtime).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
-      row.append(el('span', 'ct', c.title), el('span', 'cw', c.openSid ? T('açık') + ' · ' + when : (c.exists ? when : T('klasör bulunamadı'))));
+      const tag = hist.known && c.own === 'no' ? T('başka hesap') + ' · ' : (hist.known && c.own === 'unknown' ? T('sahibi belirsiz') + ' · ' : '');
+      row.append(el('span', 'ct', c.title), el('span', 'cw', tag + (c.openSid ? T('açık') + ' · ' + when : (c.exists ? when : T('klasör bulunamadı')))));
       if (!c.exists && !c.openSid) { row.disabled = true; row.title = T('Bu sohbetin klasörü artık yok: {0}', c.cwd); }
       list.append(row);
     }
@@ -53,7 +59,7 @@ async function loadAllConversations(aid) {
   const r = await ikili.allConversations(aid).catch(() => null);
   if ($('#allconvs').hidden || hist.aid !== aid) return;
   if (!r || !r.ok) { $('#histList').textContent = ''; $('#histList').append(el('div', 'none', (r && r.error) || T('Sohbetler okunamadı.'))); return; }
-  hist.items = r.items;
+  hist.items = r.items; hist.known = !!r.known;
   renderAllConversations();
 }
 
@@ -75,8 +81,13 @@ function openAllConversations(aid) {
     const count = el('span', 'histcount'); count.id = 'histCount';
     bar.append(accounts, input, count);
     const list = el('div', 'histlist'); list.id = 'histList';
+    const others = el('label', 'histothers'); others.id = 'histOthers'; others.hidden = true;
+    const check = el('input'); check.type = 'checkbox';
+    check.addEventListener('change', () => { hist.all = check.checked; renderAllConversations(); });
+    const otext = el('span'); otext.id = 'histOthersText';
+    others.append(check, otext);
     const foot = el('div', 'histfoot', T('Bir sohbete tıklayınca kendi klasöründe yeni bir oturum açılır ve sohbet kaldığı yerden sürer. Sohbetler hesaplar arasında taşınmaz.'));
-    box.append(head, bar, list, foot);
+    box.append(head, bar, list, others, foot);
     modal.append(box);
     modal.addEventListener('mousedown', (ev) => { if (ev.target === modal) closeAllConversations(); });
     document.body.append(modal);

@@ -90,6 +90,8 @@ Elle kurmak istersen: `npm install`, `npm run pencere`, sonra `npm run kisayol`.
 - **Claude Code sohbetleri:** hesabın bu bilgisayardaki eski Claude Code sohbetleri sol çubukta, proje gruplarının altında
   Claude Code'daki adlarıyla listelenir (Ayarlar › Genel'den kapatılabilir). Bir sohbete tıklayınca kendi klasöründe bir oturum
   açılır ve sohbet kaldığı yerden sürer. Sol çubuktaki "Claude Code sohbetleri" düğmesi hepsini aranabilir bir pencerede gösterir.
+  Aynı ayar klasörünü başka bir hesap da kullandıysa (örneğin Claude masaüstü uygulaması başka hesapla açıkken) yalnız yuvaya
+  girişli hesabın sohbetleri listelenir; diğerleri pencerede bir onay kutusuyla gösterilebilir.
 - **Proje grupları:** sol çubukta oturumlar klasör adının altında toplanır; başlıktaki `+` aynı klasörde yeni oturum açar.
   Çalışan oturumda kıvılcım, yanıt bekleyende sarı rozet görünür. Oturumu "Sabitlenmiş" bölümüne sürükleyerek sabitler ve sıralarsın.
 - **Yan yana görünüm (Ctrl+\\):** iki oturum aynı anda görünür; tıkladığın bölme etkin olur.

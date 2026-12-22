@@ -133,6 +133,8 @@ const EN = {
   'bugün': 'today', '{0} g': '{0}d', '{0} ay': '{0}mo', '{0} y': '{0}y', 'Claude Code sohbeti: tıklayınca burada açılır': 'Claude Code conversation: click to open it here',
   'Daha az göster': 'Show fewer', '{0} sohbet daha': '{0} more conversations', 'Claude Code sohbetlerini sol çubukta göster': 'Show Claude Code conversations in the sidebar',
   'Hesabın bu bilgisayardaki eski sohbetleri proje gruplarının altında listelenir': 'The account\'s earlier conversations on this computer are listed under their project groups',
+  'Başka hesaba ait ya da sahibi belirsiz {0} sohbeti de göster': 'Also show {0} conversations that belong to another account or have no recorded owner',
+  'başka hesap': 'another account', 'sahibi belirsiz': 'owner unknown',
   // dosya görünümü
   'Yolu kopyala': 'Copy path', 'Yol kopyalandı.': 'Path copied.', 'Son kayda göre değişiklikler': 'Changes since the last commit',
   'Dosyanın tamamı': 'Whole file', '{0} satır': '{0} lines',

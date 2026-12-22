@@ -30,7 +30,9 @@ module.exports = function createSettingsApi(ctx) {
       if (!acc) return { ok: false, error: 'Bilinmeyen hesap.' };
       // Tandem'de zaten açık olan sohbetler işaretlenir.
       const open = new Map(ctx.sessions().filter((m) => m.account === id && m.claudeId).map((m) => [m.claudeId, m.sid]));
-      return { ok: true, items: project.listAllConversations(acc.configDir).map((c) => ({ ...c, openSid: open.get(c.id) || null })) };
+      const all = await project.listAllConversations(acc.configDir);
+      // known: girişli hesabın kimliği okunabildi; o zaman başka hesapların sohbetleri ayrılabilir.
+      return { ok: true, known: all.known, items: all.items.map((c) => ({ ...c, openSid: open.get(c.id) || null })) };
     }
     if (p === '/api/session-usage') {
       const c = ctx.chats.get(q.get('sid') || '');

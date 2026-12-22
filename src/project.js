@@ -107,6 +107,12 @@ function readChunk(file, start, length) {
   try { const buf = Buffer.alloc(length); const n = fs.readSync(fd, buf, 0, length, start); return buf.slice(0, n).toString('utf8'); }
   finally { fs.closeSync(fd); }
 }
+// Eşzamansız okuma: büyük kayıtlar (ilk açılışta yavaş olabilir) sunucuyu bekletmesin.
+async function readChunkA(file, start, length) {
+  const fh = await fs.promises.open(file, 'r');
+  try { const buf = Buffer.alloc(length); const { bytesRead } = await fh.read(buf, 0, length, start); return buf.slice(0, bytesRead).toString('utf8'); }
+  finally { await fh.close(); }
+}
 const userText = (o) => {
   const c = o.message && o.message.content;
   if (typeof c === 'string') return c;
@@ -115,18 +121,18 @@ const userText = (o) => {
 };
 
 // Sohbetin başlığı: Claude Code'daki oturum adı (varsa), yoksa son yazılan istem ya da ilk kullanıcı iletisi.
-function conversationTitle(file, size) {
+async function conversationTitle(file, size) {
   let title = '';
   try {
-    const tail = readChunk(file, Math.max(0, size - 96 * 1024), 96 * 1024);
+    const tail = await readChunkA(file, Math.max(0, size - 96 * 1024), 96 * 1024);
     // Oturum adı kayda "custom-title" satırı olarak yazılır; en sonuncusu geçerlidir.
     const named = [...tail.matchAll(/"type":"custom-title","customTitle":("(?:[^"\\]|\\.)*")/g)].pop()
-      || (size > 96 * 1024 ? [...readChunk(file, 0, 256 * 1024).matchAll(/"type":"custom-title","customTitle":("(?:[^"\\]|\\.)*")/g)].pop() : null);
+      || (size > 96 * 1024 ? [...(await readChunkA(file, 0, 256 * 1024)).matchAll(/"type":"custom-title","customTitle":("(?:[^"\\]|\\.)*")/g)].pop() : null);
     if (named) { const t = String(JSON.parse(named[1]) || '').replace(/\s+/g, ' ').trim(); if (t) return t.slice(0, 120); }
     const m = [...tail.matchAll(/"type":"last-prompt","lastPrompt":("(?:[^"\\]|\\.)*")/g)].pop();
     if (m) title = JSON.parse(m[1]);
     if (!title) {
-      for (const line of readChunk(file, 0, 256 * 1024).split('\n')) {
+      for (const line of (await readChunkA(file, 0, 256 * 1024)).split('\n')) {
         if (!line.includes('"type":"user"')) continue;
         let o; try { o = JSON.parse(line); } catch { continue; }
         if (o.isSidechain || o.isMeta) continue;
@@ -138,12 +144,49 @@ function conversationTitle(file, size) {
   return String(title || '').replace(/\s+/g, ' ').trim().slice(0, 120) || '(başlıksız sohbet)';
 }
 
+// Bu ayar klasörüne girişli hesabın kimliği (belirteç değil): Claude Code'un kendi ".claude.json" dosyasındaki
+// hesap bilgisinden okunur. Varsayılan hesapta dosya kullanıcı klasöründe, diğerlerinde ayar klasörünün içindedir.
+function accountUuidOf(configDir) {
+  try {
+    const cj = JSON.parse(fs.readFileSync(configDir ? path.join(configDir, '.claude.json') : path.join(HOME, '.claude.json'), 'utf8'));
+    return String((cj.oauthAccount && cj.oauthAccount.accountUuid) || '');
+  } catch { return ''; }
+}
+
+// Bir sohbet kaydından liste için gerekenler: klasör, ad, kaydı oluşturan hesap ve hangi uygulamadan açıldığı.
+// Dosya değişmedikçe yeniden okunmaz.
+const convCache = new Map(); // dosya|boyut|değişiklik zamanı -> bilgi
+async function conversationInfo(file, size, mtime) {
+  const key = `${file}|${size}|${mtime}`;
+  if (convCache.has(key)) return convCache.get(key);
+  const info = { cwd: '', title: '', owner: '', entry: '' };
+  try {
+    const head = await readChunkA(file, 0, 64 * 1024);
+    const m = /"cwd":("(?:[^"\\]|\\.)*")/.exec(head);
+    if (m) info.cwd = JSON.parse(m[1]);
+    const e = /"entrypoint":"([^"]+)"/.exec(head);
+    if (e) info.entry = e[1];
+    // Aynı ayar klasörünü birden çok hesap kullanmış olabilir (ör. Claude masaüstü uygulaması başka hesapla açıkken).
+    // Kaydı oluşturan hesap "ownerAccountUuid" alanında yazar; çoğunlukla dosyanın sonuna yakındır.
+    const own = /"ownerAccountUuid":"([^"]+)"/;
+    const o = own.exec(await readChunkA(file, Math.max(0, size - 256 * 1024), 256 * 1024)) || (size > 64 * 1024 ? own.exec(await readChunkA(file, 0, 2 * 1024 * 1024)) : own.exec(head));
+    if (o) info.owner = o[1];
+  } catch { /* okunamadı */ }
+  info.title = await conversationTitle(file, size);
+  if (convCache.size > 4000) convCache.clear();
+  convCache.set(key, info);
+  return info;
+}
+
 // Hesabın bu bilgisayardaki tüm Claude Code sohbetleri (her klasörden), en yenisi üstte.
 // Klasör adı kayıpsız çözülemediği için sohbetin klasörü kaydın içindeki "cwd" alanından okunur.
-function listAllConversations(configDir, limit = 300) {
+// own: 'yes' (bu hesabın), 'no' (başka hesabın), 'cli' (sahibi yazmıyor ama komut satırından, yani bu ayar klasörünün
+// girişiyle açılmış), 'unknown' (sahibi yazmıyor).
+async function listAllConversations(configDir, limit = 400) {
   const root = path.join(configDir || path.join(HOME, '.claude'), 'projects');
+  const me = accountUuidOf(configDir);
   let dirs;
-  try { dirs = fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch { return []; }
+  try { dirs = fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch { return { known: !!me, items: [] }; }
   const files = [];
   for (const d of dirs) {
     let names;
@@ -154,27 +197,31 @@ function listAllConversations(configDir, limit = 300) {
     }
   }
   files.sort((a, b) => b.mtime - a.mtime);
-  const out = [];
-  for (const f of files) {
-    if (out.length >= limit) break;
-    const file = path.join(root, f.dir, f.id + '.jsonl');
-    let cwd = '';
-    try { const m = /"cwd":("(?:[^"\\]|\\.)*")/.exec(readChunk(file, 0, 64 * 1024)); if (m) cwd = JSON.parse(m[1]); } catch { /* klasörü okunamadı */ }
-    // Kayıt başka bir klasörün dizininde duruyorsa oradan devam edilemez; listelenmez.
-    if (!cwd || cwd.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase() !== f.dir.toLowerCase()) continue;
-    out.push({ id: f.id, cwd, mtime: f.mtime, title: conversationTitle(file, f.size), exists: isDirSafe(cwd) });
+  const items = [];
+  // Dosyalar sekizerli gruplar halinde okunur.
+  const top = files.slice(0, limit);
+  const infos = new Array(top.length);
+  for (let i = 0; i < top.length; i += 8) {
+    await Promise.all(top.slice(i, i + 8).map(async (f, k) => { infos[i + k] = await conversationInfo(path.join(root, f.dir, f.id + '.jsonl'), f.size, f.mtime); }));
   }
-  return out;
+  for (let i = 0; i < top.length; i++) {
+    const f = top[i]; const info = infos[i];
+    // Kayıt başka bir klasörün dizininde duruyorsa oradan devam edilemez; listelenmez.
+    if (!info.cwd || info.cwd.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase() !== f.dir.toLowerCase()) continue;
+    const own = info.owner ? (me ? (info.owner === me ? 'yes' : 'no') : 'unknown') : (/cli/.test(info.entry) ? 'cli' : 'unknown');
+    items.push({ id: f.id, cwd: info.cwd, mtime: f.mtime, title: info.title, exists: isDirSafe(info.cwd), own });
+  }
+  return { known: !!me, items };
 }
 const isDirSafe = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
 
-function listConversations(configDir, cwd) {
+async function listConversations(configDir, cwd) {
   const dir = projectDir(configDir, cwd);
   let names;
   try { names = fs.readdirSync(dir).filter((n) => /^[0-9a-f-]{36}\.jsonl$/i.test(n)); } catch { return []; }
   const items = names.map((n) => { try { const st = fs.statSync(path.join(dir, n)); return { id: n.slice(0, -6), mtime: st.mtimeMs, size: st.size }; } catch { return null; } })
     .filter(Boolean).sort((a, b) => b.mtime - a.mtime).slice(0, 40);
-  for (const it of items) { it.title = conversationTitle(path.join(dir, it.id + '.jsonl'), it.size); delete it.size; }
+  for (const it of items) { it.title = await conversationTitle(path.join(dir, it.id + '.jsonl'), it.size); delete it.size; }
   return items;
 }
 
