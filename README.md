@@ -3,6 +3,10 @@
 Claude Code'u **iki ayrı Claude hesabıyla**, aynı bilgisayarda, yan yana kullanmak için masaüstü arayüzü.
 Terminal görünümü yoktur: solda oturumlar ve hesaplar, ortada sohbet, sağda ortam paneli bulunur.
 
+> **Resmi bir Anthropic ürünü değildir.** Claude Duo bağımsız, gayriresmi bir araçtır; Anthropic ile bir bağlantısı
+> yoktur ve Anthropic tarafından desteklenmez. "Claude" ve "Claude Code" Anthropic'in markalarıdır. Bu araç yalnız
+> kendi bilgisayarında kurulu resmi `claude` komutunu çalıştırır; kullanım Anthropic'in koşullarına tabidir.
+
 İçeride resmi `claude` komutu (Claude Code) çalışır. Uygulama Claude'un girişini taklit etmez:
 giriş ve çıkış Claude Code'un kendi `claude auth login` / `claude auth logout` akışıyla yapılır,
 şifre ve belirteçler uygulamaya hiç girmez. Hesapları ayıran tek şey, her hesabın alt sürecine
@@ -61,8 +65,8 @@ Gerekenler: Node.js, Claude Code (`claude` komutu) ve Microsoft Edge (ya da Chro
 
 ## Bilinmesi gerekenler
 
-- **Neden Electron değil:** bu bilgisayarda Windows Akıllı Uygulama Denetimi açık ve imzasız
-  `electron.exe`'yi engelliyor (resmi Electron sürümleri imzasız). Bu yüzden uygulama, kurulu Node.js
+- **Neden Electron değil:** Windows Akıllı Uygulama Denetimi açık olan bilgisayarlarda imzasız
+  `electron.exe` engelleniyor (resmi Electron sürümleri imzasız). Bu yüzden uygulama, kurulu Node.js
   ile çalışan küçük bir yerel sunucu ve Edge'in "uygulama penceresi"nden oluşur; ikisi de imzalıdır.
   Aynı nedenle tek dosyalık kurulum `.exe`'si üretilemez (imzasız olacağı için engellenir).
 - **Üstteki pencere çubuğu:** pencereyi Edge çizdiği için küçült/büyüt/kapat düğmeleri ayrı bir şeritte
@@ -90,3 +94,7 @@ npm start
 | `src/renderer/md.js` | Markdown çizici |
 | `scripts/kisayol-olustur.ps1` | Masaüstü kısayolu |
 | `scripts/klasor-sec.ps1` | Windows'un klasör seçme penceresi |
+
+## Lisans
+
+[MIT](LICENSE)
