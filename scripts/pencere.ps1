@@ -1,4 +1,4 @@
-# Claude Duo penceresi: Windows'un WebView2 bileseniyle, baslik cubugu olmadan acilir.
+# Tandem penceresi: Windows'un WebView2 bileseniyle, baslik cubugu olmadan acilir.
 # Kucult / buyut / kapat dugmelerini sayfanin kendisi cizer ve buraya ileti gonderir;
 # pencere, sayfadaki "surukleme bolgesi"nden (ust satirlar) tasinir.
 # Sunucu bu betigi baslatir; hata olursa sifirdan farkli kodla cikar ve sunucu Edge penceresine duser.
@@ -47,7 +47,7 @@ public class DuoWindow : Form
     // boylece dugmede pencerenin kendi simgesi gorunur ve PowerShell pencereleriyle gruplanmaz.
     public static void Prepare()
     {
-        try { SetCurrentProcessExplicitAppUserModelID("bktsakay.ClaudeDuo"); } catch { }
+        try { SetCurrentProcessExplicitAppUserModelID("bktsakay.Tandem"); } catch { }
     }
 
     readonly WebView2 view = new WebView2();
@@ -65,7 +65,7 @@ public class DuoWindow : Form
         this.dataDir = dataDir;
         Uri u = new Uri(url);
         origin = u.Scheme + "://" + u.Authority + "/";
-        Text = "Claude Duo";
+        Text = "Tandem";
         BackColor = Color.FromArgb(25, 25, 25);
         StartPosition = FormStartPosition.CenterScreen;
         Size = new Size(1296, 900); // ClientSize degil: WinForms onu geri donuste baslik payiyla yeniden hesaplar
@@ -185,11 +185,11 @@ public class DuoWindow : Form
         {
             tray = new NotifyIcon();
             tray.Icon = Icon ?? SystemIcons.Application;
-            tray.Text = "Claude Duo";
+            tray.Text = "Tandem";
             tray.BalloonTipClicked += delegate { if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); };
             tray.Visible = true;
         }
-        tray.ShowBalloonTip(6000, title ?? "Claude Duo", string.IsNullOrEmpty(body) ? " " : body, ToolTipIcon.None);
+        tray.ShowBalloonTip(6000, title ?? "Tandem", string.IsNullOrEmpty(body) ? " " : body, ToolTipIcon.None);
     }
 
     async void Init()

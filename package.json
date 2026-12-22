@@ -1,7 +1,7 @@
 {
-  "name": "claude-duo",
+  "name": "tandem",
   "version": "0.2.0",
-  "description": "Claude Duo: Claude Code'u iki ayrı hesapla yan yana çalıştıran masaüstü arayüzü",
+  "description": "Tandem: Claude Code'u iki ayrı hesapla yan yana çalıştıran masaüstü arayüzü",
   "main": "src/server.js",
   "author": "bktsakay",
   "license": "MIT",

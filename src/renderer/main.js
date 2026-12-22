@@ -11,7 +11,7 @@ function renderTitle() {
   const name = $('#titleName');
   name.textContent = '';
   if (s) name.append(sessName(s), el('i', '', A.accounts[s.account].label));
-  else name.textContent = 'Claude Duo';
+  else name.textContent = 'Tandem';
   name.title = s ? s.cwd : '';
   const br = $('#titleBranch');
   const branch = s && s.git && s.git.branch;
@@ -27,7 +27,7 @@ function syncAll() {
   $('#titleMore').hidden = !s;
   $('#termBtn').hidden = !s;
   const waiting = [...A.sess.values()].filter((x) => x.unread || x.st.perms.length).length;
-  document.title = (waiting ? `(${waiting}) ` : '') + 'Claude Duo';
+  document.title = (waiting ? `(${waiting}) ` : '') + 'Tandem';
   for (const x of A.sess.values()) { x.pane.style.setProperty('--acc', A.accounts[x.account].color); syncComposer(x); }
   renderWelcome();
   renderSide();
@@ -176,7 +176,7 @@ async function main() {
   ikili.on('lost', ({ replaced }) => {
     if (replaced) {
       $('#lostTitle').textContent = T('Başka pencerede açıldı');
-      $('#lostText').textContent = T('Claude Duo başka bir pencerede açık. Bu pencereyi kapatabilirsin.');
+      $('#lostText').textContent = T('Tandem başka bir pencerede açık. Bu pencereyi kapatabilirsin.');
     }
     $('#lost').hidden = false;
   });

@@ -1,15 +1,15 @@
-# Claude Duo
+# Tandem
 
-Claude Code'u **birden çok Claude hesabıyla**, aynı bilgisayarda, yan yana kullanmak için masaüstü arayüzü (Windows).
+[Claude Code](https://claude.com/claude-code)'u **birden çok Claude hesabıyla**, aynı bilgisayarda, yan yana kullanmak için masaüstü arayüzü (Windows).
 Terminal görünümü yoktur: solda oturumlar ve hesaplar, ortada sohbet, sağda ortam paneli bulunur.
 
 *A Windows desktop UI for running Claude Code with several Claude accounts side by side. [English summary below.](#english)*
 
-![Claude Duo ekran görüntüsü](docs/ekran.png)
+![Tandem ekran görüntüsü](docs/ekran.png)
 
 *Görseldeki sohbet örnek verilerle oluşturulmuştur.*
 
-> **Resmi bir Anthropic ürünü değildir.** Claude Duo bağımsız, gayriresmi bir araçtır; Anthropic ile bir bağlantısı
+> **Resmi bir Anthropic ürünü değildir.** Tandem bağımsız, gayriresmi bir araçtır; Anthropic ile bir bağlantısı
 > yoktur ve Anthropic tarafından desteklenmez. "Claude" ve "Claude Code" Anthropic'in markalarıdır. Bu araç yalnız
 > kendi bilgisayarında kurulu resmi `claude` komutunu çalıştırır; kullanım Anthropic'in koşullarına tabidir.
 
@@ -31,7 +31,7 @@ Pencere, Windows'la gelen WebView2 bileşeniyle açılır; o yoksa Microsoft Edg
 
 1. Depoyu indir (yeşil **Code** düğmesi › **Download ZIP**) ve bir klasöre aç, ya da `git clone` ile al.
 2. Klasördeki **`kur.cmd`** dosyasına çift tıkla. Bağımlılıkları yükler, pencere bileşenini (WebView2 SDK, Microsoft imzalı,
-   nuget.org'dan) indirir ve masaüstüne **Claude Duo** kısayolunu koyar.
+   nuget.org'dan) indirir ve masaüstüne **Tandem** kısayolunu koyar.
 3. Kısayola çift tıkla.
 
 Elle kurmak istersen: `npm install`, `npm run pencere`, sonra `npm run kisayol`. Klasörü taşırsan `npm run kisayol`'u yeniden çalıştır.
@@ -98,7 +98,7 @@ Elle kurmak istersen: `npm install`, `npm run pencere`, sonra `npm run kisayol`.
     Claude çalışırken kapatmadan önce sorma ve hesap listesi.
   - **Claude Code:** hesabın `settings.json` dosyasındaki varsayılan model, efor, izin kipi, güncelleme kanalı ve
     sohbet kayıtlarının saklanma süresi. Yalnız bu anahtarlar değiştirilir, dosyanın geri kalanına dokunulmaz ve ilk
-    değişiklikten önce `settings.json.duo-yedek` adıyla yedek alınır.
+    değişiklikten önce `settings.json.tandem-yedek` adıyla yedek alınır.
   - **İzin kuralları:** hesap ve proje kapsamındaki izin ver / reddet / sor kurallarını listeler, arar, ekler, kaldırır
     ("Hep izin ver" dediklerin burada görünür).
   - **Bağdaştırıcılar:** bağlı MCP sunucularını gösterir; `claude mcp add` / `remove` ile ekler ve kaldırır.
@@ -147,7 +147,7 @@ npm start
 
 ## English
 
-Claude Duo is an unofficial Windows desktop UI for [Claude Code](https://claude.com/claude-code). It lets you use
+Tandem is an unofficial Windows desktop UI for [Claude Code](https://claude.com/claude-code). It lets you use
 several Claude accounts on the same computer, side by side, in a chat-style window instead of a terminal.
 
 It runs the official `claude` CLI underneath and never handles your credentials: sign-in and sign-out go through
@@ -157,7 +157,7 @@ each child process (`~/.claude`, `~/.claude-hesap2`, …).
 **Not an Anthropic product.** "Claude" and "Claude Code" are trademarks of Anthropic.
 
 **Install:** you need Windows 10/11, Node.js and Claude Code. Download the repository,
-double-click `kur.cmd`, then open the **Claude Duo** shortcut on your desktop. Switch the interface to English from
+double-click `kur.cmd`, then open the **Tandem** shortcut on your desktop. Switch the interface to English from
 the ⚙ menu at the top left.
 
 **Features:** sessions per account and folder; returning to earlier conversations; usage and limits per account with

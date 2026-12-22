@@ -1,7 +1,7 @@
 'use strict';
 /* global A, $, el, btn, T, toast, icon, baseName, askText, ikili, MODES, EFFORTS, sessName,
    requestNotify, setLang, addAccount, syncAll, ensureOpen, refreshProject, openLogin */
-// Ayarlar penceresi: Genel (Duo'nun kendi ayarları), Claude Code (hesabın ayar dosyası),
+// Ayarlar penceresi: Genel (Tandem'in kendi ayarları), Claude Code (hesabın ayar dosyası),
 // İzin kuralları ve Bağdaştırıcılar.
 
 const SET_TABS = [['general', 'Genel'], ['claude', 'Claude Code'], ['rules', 'İzin kuralları'], ['mcp', 'Bağdaştırıcılar']];
@@ -53,7 +53,7 @@ async function saveDuo(patch) {
   if (r && r.settings) A.settings = { ...A.settings, ...r.settings };
   applyDuoSettings();
 }
-// Yazı boyutu gibi görünümü etkileyen Duo ayarlarını uygular.
+// Yazı boyutu gibi görünümü etkileyen Tandem ayarlarını uygular.
 function applyDuoSettings() {
   document.documentElement.style.setProperty('--chat-zoom', String((A.settings.zoom || 100) / 100));
 }
@@ -107,7 +107,7 @@ function tabGeneral(pane) {
 async function tabClaude(pane) {
   const aid = setState.account;
   pane.append(accountSeg());
-  pane.append(el('p', 'setnote', T('Bu ayarlar, bu hesapla açılan tüm Claude Code oturumlarını etkiler (terminaldekiler dahil). Bir Duo oturumunda alttan seçtiğin model ve efor bunların önüne geçer.')));
+  pane.append(el('p', 'setnote', T('Bu ayarlar, bu hesapla açılan tüm Claude Code oturumlarını etkiler (terminaldekiler dahil). Bir Tandem oturumunda alttan seçtiğin model ve efor bunların önüne geçer.')));
   const box = el('div');
   box.append(el('div', 'setload', T('Yükleniyor…')));
   pane.append(box);

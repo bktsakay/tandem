@@ -1,5 +1,5 @@
 'use strict';
-// Claude Duo — yerel sunucu.
+// Tandem — yerel sunucu.
 // Resmi `claude` CLI'ını hesap başına ayrı ayar klasörüyle, sohbet kipinde
 // çalıştırır ve arayüzü yalnız bu bilgisayara (127.0.0.1) açık, belirteçle
 // korunan bir sayfadan sunar. Giriş/çıkış CLI'ın kendi `claude auth` komutuyla

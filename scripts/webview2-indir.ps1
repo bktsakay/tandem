@@ -1,5 +1,5 @@
 # Microsoft WebView2 SDK'sinin uc dosyasini nuget.org'dan indirir (vendor\webview2).
-# Claude Duo penceresi bunlarla, baslik cubugu olmadan acilir. Dosyalar Microsoft
+# Tandem penceresi bunlarla, baslik cubugu olmadan acilir. Dosyalar Microsoft
 # imzali degilse kullanilmaz; bu durumda uygulama Edge penceresiyle acilmaya devam eder.
 $ErrorActionPreference = 'Stop'
 $ver = '1.0.4402.50'

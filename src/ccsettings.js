@@ -40,7 +40,7 @@ function update(file, mutate) {
   mutate(data);
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    const backup = file + '.duo-yedek';
+    const backup = file + '.tandem-yedek';
     if (cur.exists && !fs.existsSync(backup)) fs.copyFileSync(file, backup); // ilk değişiklikten önceki hal
     fs.writeFileSync(file, JSON.stringify(data, null, 2) + '\n');
   } catch (e) { return { ok: false, error: 'Ayar dosyası yazılamadı: ' + e.message }; }
