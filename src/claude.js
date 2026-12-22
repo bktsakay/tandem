@@ -76,7 +76,7 @@ class Chat {
   // on(event, payload): 'msg' (CLI iletisi), 'perm' (izin sorusu), 'permdone', 'state', 'exit'
   constructor({ sid, account, cwd, resumeId, effort, model, fork, light, startMode, on }) {
     this.sid = sid; this.account = account; this.cwd = cwd; this.on = on;
-    this.startMode = startMode || null; // klasör varsayılanından gelen izin kipi (yalnız ilk açılışta)
+    this.startMode = startMode || null; // sohbetin kayıtlı izin kipi (ya da klasör varsayılanı): süreç her açıldığında uygulanır
     this.light = !!light;              // yalnız kullanım okumak için: özelleştirmeler ve bağdaştırıcılar yüklenmez, sohbet kaydı tutulmaz
     this.effort = effort || null;      // null = Claude Code'un varsayılanı
     this.fork = !!fork;                // dallandırılmış oturum: ilk açılışta sohbet yeni kimlikle kopyalanır
@@ -84,7 +84,7 @@ class Chat {
     this.spawnEffort = null;           // çalışan sürecin açıldığı efor
     this.claudeId = resumeId || null;
     this.proc = null; this.buf = '';
-    this.busy = false; this.model = null; this.mode = 'default'; this.models = [];
+    this.busy = false; this.model = null; this.mode = this.startMode || 'default'; this.models = [];
     this.rc = { state: 'off', url: '', detail: '' };
     this.commands = [];       // eğik çizgi komutları (CLI bildirir)
     this.perms = new Map();   // request_id -> can_use_tool isteği
@@ -113,7 +113,7 @@ class Chat {
     const args = [...cmd.pre, '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
       '--include-partial-messages', '--permission-prompt-tool', 'stdio'];
     if (this.light) args.push('--safe-mode', '--strict-mcp-config', '--no-session-persistence');
-    if (this.startMode && ['default', 'acceptEdits', 'plan'].includes(this.startMode)) args.push('--permission-mode', this.startMode);
+    if (this.startMode && ['acceptEdits', 'plan'].includes(this.startMode)) args.push('--permission-mode', this.startMode);
     // Süren sohbet varsa oradan devam et (kimlik UUID değilse ya da önceki deneme başarısızsa yeni sohbet).
     const resume = this.claudeId && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(this.claudeId) ? this.claudeId : null;
     if (resume) args.push('--resume', resume);
@@ -162,9 +162,20 @@ class Chat {
     this.request({ subtype: 'initialize', hooks: null }).then((r) => {
       if (Array.isArray(r.commands)) this.commands = r.commands.map((c) => ({ name: c.name, desc: String(c.description || '').slice(0, 160), hint: c.argumentHint || '' }));
       if (Array.isArray(r.models)) this.models = r.models.map((m) => ({ value: m.value, name: m.displayName, desc: m.description, efforts: m.supportsEffort ? (m.supportedEffortLevels || []) : [] }));
-      if (r.current_permission_mode) this.mode = r.current_permission_mode;
+      if (r.current_permission_mode && !this.applyingMode) this.mode = r.current_permission_mode;
       this.emitState();
     }).catch(() => { /* süreç kapanmış olabilir */ });
+    // Sohbetin kayıtlı izin kipi (ör. Otomatik) süreç her açıldığında yeniden kurulur: uygulama kapatılıp açılınca,
+    // boşta kapatılan süreç yeniden başlayınca ya da efor değişince kip "Her işlemde sor"a dönmesin.
+    // İstek ilk iletiden önce yazılır; CLI istekleri sırayla işlediği için ilk tur da bu kiple çalışır.
+    const want = this.startMode;
+    if (want && want !== 'default') {
+      this.applyingMode = true;
+      this.request({ subtype: 'set_permission_mode', mode: want })
+        .then(() => { if (this.proc === p) { this.mode = want; this.emitState(); } })
+        .catch(() => { /* kip bu hesapta kullanılamıyor olabilir: CLI'ın bildirdiği kip geçerli kalır */ })
+        .finally(() => { this.applyingMode = false; });
+    }
     this.emitState();
     return { ok: true };
   }
@@ -244,10 +255,11 @@ class Chat {
       if (this.fork && m.session_id && m.session_id !== this.claudeId) this.fork = false; // dal kendi kimliğini aldı
       this.claudeId = m.session_id || this.claudeId;
       this.model = m.model || this.model;
-      this.mode = m.permissionMode || this.mode;
+      if (m.permissionMode && !this.applyingMode) this.mode = m.permissionMode;
       this.emitState();
     } else if (m.type === 'system' && m.subtype === 'status') {
-      if (m.permissionMode) { this.mode = m.permissionMode; this.emitState(); }
+      // Kip sohbet sırasında değişti (ör. plan onaylandı): kayıtlı kip de güncellenir.
+      if (m.permissionMode && !this.applyingMode) { this.mode = m.permissionMode; this.rememberMode(m.permissionMode); this.emitState(); }
     } else if (m.type === 'system' && m.subtype === 'bridge_state') {
       // Remote Control köprüsünün durumu (CLI bildirir).
       if (m.state === 'failed') this.rc = { state: 'failed', url: '', detail: m.detail || '' };
@@ -318,8 +330,14 @@ class Chat {
   }
 
   async setMode(mode) {
-    try { await this.request({ subtype: 'set_permission_mode', mode }); this.mode = mode; this.emitState(); return { ok: true }; }
+    try { await this.request({ subtype: 'set_permission_mode', mode }); this.mode = mode; this.rememberMode(mode); this.emitState(); return { ok: true }; }
     catch (e) { return { ok: false, error: e.message }; }
+  }
+  // Sohbetin izin kipi kalıcıdır: süreç yeniden açıldığında aynı kip kurulur, sunucu da oturum kaydına yazar.
+  rememberMode(mode) {
+    if (this.startMode === mode) return;
+    this.startMode = mode;
+    this.on('mode', mode);
   }
 
   setEffort(effort) {

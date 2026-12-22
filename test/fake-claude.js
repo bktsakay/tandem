@@ -24,6 +24,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const pending = new Map();
 let n = 0;
 let stopped = false; // 'interrupt' gelince true olur; bekleyen tur bunu görüp biter
+let permMode = 'default'; // set_permission_mode ile değişir; yanıtta bildirilir
 const resumed = args.includes('--resume') ? args[args.indexOf('--resume') + 1] : null;
 
 async function streamText(text) {
@@ -101,12 +102,15 @@ async function turn(msg) {
     const q = { questions: [{ header: 'Kapsam', question: 'Hangi dosyaları düzenleyeyim?', multiSelect: false, options: [{ label: 'Yalnız mobil', description: 'mobile/ klasörü' }, { label: 'Hepsi', description: 'Tüm depo' }] }, { header: 'Testler', question: 'Hangi kapıları çalıştırayım?', multiSelect: true, options: [{ label: 'tsc' }, { label: 'export' }, { label: 'harness' }] }] };
     out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'tu-q', name: 'AskUserQuestion', input: q }] }, parent_tool_use_id: null, session_id: sid });
     const r = await ask('AskUserQuestion', q);
-    out({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu-q', content: JSON.stringify(r.updatedInput ? r.updatedInput.answers : r) }] }, parent_tool_use_id: null, session_id: sid });
+    // Gerçek CLI'ın sonuç biçimi: The user answered: "Soru"="Yanıt", "Soru 2"="Yanıt 2". …
+    const answered = r.updatedInput ? 'The user answered: ' + Object.entries(r.updatedInput.answers).map(([k, v]) => `"${k}"="${v}"`).join(', ') + '. Read the answers carefully — they may request clarification, changes, or that you not proceed — and follow what they actually say.' : null;
+    out({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu-q', content: answered || String(r.message || 'denied'), is_error: !answered }] }, parent_tool_use_id: null, session_id: sid });
     await streamText('Yanıtların: `' + JSON.stringify(r.behavior === 'allow' ? r.updatedInput.answers : r.message) + '`');
     out({ type: 'result', subtype: 'success', is_error: false, result: 'ok', duration_ms: 2100, num_turns: 2 });
     return;
   }
-  await streamText(`Merhaba! İletini aldım (${text.split('\n').length} satır, ${images} görsel).\n\n- Ayar klasörü: \`${cfg}\`\n- Çalışma klasörü: \`${process.cwd()}\`\n- Devam edilen sohbet: ${resumed || 'yok'}\n- Model bayrağı: ${args.includes('--model') ? args[args.indexOf('--model') + 1] : 'yok'}\n- Efor: ${args.includes('--effort') ? args[args.indexOf('--effort') + 1] : 'varsayılan'}\n\n> ${text.split('\n').join('\n> ')}\n\nÖnce klasöre bakayım.`);
+  await streamText(`Merhaba! İletini aldım (${text.split('\n').length} satır, ${images} görsel).\n\n- Ayar klasörü: \`${cfg}\`\n- Çalışma klasörü: \`${process.cwd()}\`\n- Devam edilen sohbet: ${resumed || 'yok'}\n- Model bayrağı: ${args.includes('--model') ? args[args.indexOf('--model') + 1] : 'yok'}\n- Efor: ${args.includes('--effort') ? args[args.indexOf('--effort') + 1] : 'varsayılan'}
+- İzin kipi: ${permMode}\n\n> ${text.split('\n').join('\n> ')}\n\nÖnce klasöre bakayım.`);
   const cmd = { command: 'ls -la', description: 'Klasördeki dosyaları listele' };
   out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'tu-1', name: 'Bash', input: cmd }] }, parent_tool_use_id: null, session_id: sid });
   const r = await ask('Bash', cmd, { permission_suggestions: [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'ls:*' }], behavior: 'allow', destination: 'session' }] });
@@ -137,6 +141,7 @@ process.stdin.on('data', (d) => {
       const st = m.request.subtype;
       let response = {};
       if (st === 'interrupt') stopped = true;
+      if (st === 'set_permission_mode') permMode = m.request.mode;
       if (st === 'initialize') response = { commands: [{ name: 'compact', description: 'Sohbeti özetleyip bağlamı boşalt' }, { name: 'context', description: 'Bağlam kullanımını göster' }, { name: 'code-review', description: 'Değişiklikleri gözden geçir' }], models: [{ value: 'default', displayName: 'Varsayılan (Opus 5.5)', description: '', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] }, { value: 'fable', displayName: 'Fable', description: '', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high'] }], current_permission_mode: 'default' };
       if (st === 'get_usage') response = { subscription_type: 'max', rate_limits_available: true, rate_limits: { five_hour: { utilization: 37, resets_at: new Date(Date.now() + 2.4 * 3600e3).toISOString() }, seven_day: { utilization: 82, resets_at: new Date(Date.now() + 3.2 * 86400e3).toISOString() }, seven_day_opus: null, seven_day_sonnet: { utilization: 12, resets_at: new Date(Date.now() + 3.2 * 86400e3).toISOString() }, extra_usage: { is_enabled: false } } };
       if (st === 'get_context_usage') response = { percentage: 12, totalTokens: 118320, maxTokens: 1000000, model: 'claude-opus-5-5', isAutoCompactEnabled: true, categories: [{ name: 'System prompt', tokens: 1964 }, { name: 'System tools', tokens: 11396 }, { name: 'System tools (deferred)', tokens: 15994 }, { name: 'MCP tools', tokens: 8200 }, { name: 'Memory files', tokens: 2893 }, { name: 'Skills', tokens: 2067 }, { name: 'Messages', tokens: 58800 }, { name: 'Autocompact buffer', tokens: 33000 }, { name: 'Free space', tokens: 881680 }], memoryFiles: [{ path: 'C:/proje/CLAUDE.md', type: 'Project', tokens: 2100 }, { path: 'C:/Users/x/.claude/CLAUDE.md', type: 'User', tokens: 793 }], mcpTools: [{ name: 'create_issue', serverName: 'github', tokens: 5200 }, { name: 'list_prs', serverName: 'github', tokens: 3000 }], agents: [], skills: { skillFrontmatter: [{ name: 'code-review', source: 'project', tokens: 1200 }, { name: 'upscale', source: 'project', tokens: 867 }] }, messageBreakdown: { userMessageTokens: 4200, assistantMessageTokens: 21000, toolCallTokens: 9600, toolResultTokens: 24000, attachmentTokens: 0 } };

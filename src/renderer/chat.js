@@ -231,8 +231,73 @@
       g.body.hidden = !g.open;
       g.root.classList.toggle('open', g.open);
     }
+    // ---------- yanıtlanmış soru: sohbetin içinde soru ve verilen yanıt ----------
+    // Soru sorulurken etkileşimli kart (permCard) görünür; yanıt gelince yerini bu kart alır ve sohbette kalır.
+    // Araç grubuna girmez: ham girdi ve ham sonuç yerine "ne soruldu, ne yanıtlandı" okunur.
+    function addAsked(id, input) {
+      const card = el('div', 'asked');
+      card.hidden = true; // yanıt gelene kadar: soru zaten etkileşimli kartta duruyor
+      card.append(el('div', 'acap', T('Claude sordu')));
+      const rows = [];
+      for (const q of input.questions) {
+        const qb = el('div', 'q');
+        if (q.header) qb.append(el('div', 'qhead', q.header));
+        qb.append(el('div', 'qtext', q.question || ''));
+        const opts = el('div', 'aopts');
+        const marks = [];
+        for (const o of q.options || []) {
+          const row = el('div', 'aopt');
+          const text = el('div', 'atext');
+          text.append(el('b', '', o.label || ''));
+          if (o.description) text.append(el('small', '', o.description));
+          row.append(el('span', 'amark', ''), text);
+          opts.append(row);
+          marks.push({ label: o.label || '', row });
+        }
+        const ans = el('div', 'ans');
+        const value = el('span', 'anstext', '');
+        ans.append(el('span', 'anslabel', T('Yanıtın')), value);
+        qb.append(opts, ans);
+        card.append(qb);
+        rows.push({ q, marks, ans, value });
+      }
+      const show = (answers, skipped, raw) => {
+        const stick = nearBottom();
+        card.hidden = false;
+        card.classList.toggle('skipped', !!skipped);
+        for (const r of rows) {
+          const a = skipped ? '' : (answers.get(r.q.question) || '');
+          const parts = r.q.multiSelect ? a.split(', ') : [a];
+          let hit = 0;
+          for (const m of r.marks) { const on = !!a && (a === m.label || parts.includes(m.label)); m.row.classList.toggle('on', on); m.row.firstChild.textContent = on ? '✓' : ''; if (on) hit++; }
+          // Seçenek seçildiyse yanıt satırı seçeneğin adını yineler; serbest yazıldıysa yazılan metni gösterir.
+          r.value.textContent = skipped ? T('Yanıtlanmadı') : (a || raw || T('Yanıtlanmadı'));
+          r.ans.classList.toggle('free', !skipped && !!a && !hit);
+        }
+        if (stick) scroller.scrollTop = scroller.scrollHeight;
+      };
+      add(card);
+      tools.set(id, { id, name: 'AskUserQuestion', asked: { input, show }, st: el('span', 'tstatus run') });
+    }
+    // Sonuç metninden her sorunun yanıtını ayıklar: … "Soru"="Yanıt", "Soru 2"="Yanıt 2". …
+    function parseAnswers(text, questions) {
+      const out = new Map();
+      const at = questions.map((q) => ({ q, i: text.indexOf('"' + q.question + '"="') })).filter((x) => x.i >= 0).sort((a, b) => a.i - b.i);
+      at.forEach((x, n) => {
+        const start = x.i + x.q.question.length + 4;
+        let seg;
+        if (n + 1 < at.length) seg = text.slice(start, at[n + 1].i).replace(/,\s*$/, '');
+        else { const rest = text.slice(start); const end = rest.lastIndexOf('". '); seg = end >= 0 ? rest.slice(0, end + 1) : rest.replace(/\.\s*$/, ''); }
+        const close = seg.lastIndexOf('"');
+        const extra = close >= 0 ? seg.slice(close + 1).trim() : '';
+        out.set(x.q.question, (close >= 0 ? seg.slice(0, close) : seg).trim() + (extra ? ' — ' + extra : ''));
+      });
+      return out;
+    }
+
     function addTool(id, name, input) {
       if (tools.has(id)) return;
+      if (name === 'AskUserQuestion' && input && Array.isArray(input.questions) && input.questions.length) { addAsked(id, input); return; }
       if (hooks.onTask && /^(Task|Agent)$/.test(name)) hooks.onTask(id, toolSummary(name, input) || T('Alt ajan'), input);
       const file = input && (input.file_path || input.notebook_path);
       if (hooks.onFile && EDIT_TOOLS.test(name) && file) hooks.onFile(file);
@@ -274,6 +339,13 @@
     function setToolResult(id, content, isError) {
       const t = tools.get(id);
       if (!t) return;
+      if (t.asked) {
+        t.st.className = 'tstatus ok';
+        const answers = isError ? new Map() : parseAnswers(content || '', t.asked.input.questions);
+        // Yanıt ayıklanamadıysa (biçim değişmiş olabilir) sonuç metni olduğu gibi gösterilir.
+        t.asked.show(answers, !!isError, answers.size ? '' : short(content || '', 400));
+        return;
+      }
       if (hooks.onTaskDone) hooks.onTaskDone(id, !!isError);
       t.st.className = 'tstatus ' + (isError ? 'bad' : 'ok');
       if (content) {
@@ -286,6 +358,8 @@
     function settleTools() {
       const seen = new Set();
       for (const t of tools.values()) {
+        // Tur bitti ama soru yanıtsız kaldıysa (ör. tur durduruldu) kart "yanıtlanmadı" diye görünür.
+        if (t.asked) { if (t.st.classList.contains('run')) { t.st.className = 'tstatus idle'; t.asked.show(new Map(), true); } continue; }
         if (t.st.classList.contains('run')) t.st.className = 'tstatus idle';
         if (!seen.has(t.group)) { seen.add(t.group); groupSummary(t.group); }
       }
@@ -552,7 +626,7 @@
       const before = scroller.scrollHeight; const top = scroller.scrollTop;
       insertAt = moreBtn.nextSibling || typing;
       for (const m of chunk) handle(m, true);
-      for (const [id, t] of tools) if (!had.has(id) && t.st.classList.contains('run')) t.st.className = 'tstatus idle';
+      for (const [id, t] of tools) if (!had.has(id) && t.st.classList.contains('run')) { t.st.className = 'tstatus idle'; if (t.asked) t.asked.show(new Map(), true); }
       insertAt = null;
       ({ group, turnEdits, turnUuid, live } = saved);
       syncMore();

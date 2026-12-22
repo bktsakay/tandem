@@ -88,6 +88,16 @@ const list = [
     X.btnBy(p, 'Yanıtla').click();
     await X.idle();
     X.ok(X.chatText().includes('tsc, export'), 'çoklu seçim yanıta yansımadı');
+    // Yanıtlanan soru araç grubuna gömülmez; sohbette soru ve yanıt kartı olarak kalır.
+    X.ok(!X.q('.perm.ask', X.pane()), 'soru kartı kapanmadı');
+    const asked = X.q('.asked', X.pane());
+    X.ok(asked && !asked.hidden, 'yanıtlanmış soru kartı görünmüyor');
+    const rows = X.qa('.q', asked);
+    X.ok(rows.length === 2, 'karttaki soru sayısı ' + rows.length);
+    X.ok(X.q('.qtext', rows[0]).textContent === 'Hangi dosyaları düzenleyeyim?', 'soru metni yok');
+    X.ok(X.qa('.aopt.on', rows[0]).length === 1 && X.q('.anstext', rows[0]).textContent === 'Yalnız mobil', 'tek seçim işaretlenmedi: ' + X.q('.anstext', rows[0]).textContent);
+    X.ok(X.qa('.aopt.on', rows[1]).length === 2 && X.q('.anstext', rows[1]).textContent === 'tsc, export', 'çoklu seçim işaretlenmedi: ' + X.q('.anstext', rows[1]).textContent);
+    X.ok(![...X.qa('.tgsum', X.pane())].some((n) => /diğer araç|Soru/.test(n.textContent)), 'soru araç grubunda da görünüyor');
   }],
   ['alt ajan: görev ayrıntısı', async (X) => {
     await X.send('bir ajan çalıştır');

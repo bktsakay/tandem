@@ -52,7 +52,7 @@ function setup() {
 
 async function main() {
   const env0 = setup();
-  const env = { ...process.env, CLAUDE_IKILI_DATA: env0.data, FAKE_CLAUDE_STATE: env0.state, CLAUDE_IKILI_CMD: JSON.stringify([process.execPath, path.join(__dirname, '..', 'fake-claude.js')]) };
+  const env = { ...process.env, CLAUDE_IKILI_SHARE: '0', CLAUDE_IKILI_DATA: env0.data, FAKE_CLAUDE_STATE: env0.state, CLAUDE_IKILI_CMD: JSON.stringify([process.execPath, path.join(__dirname, '..', 'fake-claude.js')]) };
   const proc = spawn(process.execPath, [path.join(ROOT, 'src', 'server.js'), '--debug-port=' + PORT], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   child = proc;
   let serverErr = '';

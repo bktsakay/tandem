@@ -12,7 +12,7 @@ function createSession(meta) {
   $('#panes').appendChild(pane);
   const s = {
     sid, account, cwd: meta.cwd, worktree: meta.worktree || null, title: meta.title || null, autoTitle: meta.autoTitle || null, pinned: !!meta.pinned, archived: !!meta.archived, lastUsed: meta.lastUsed || 0, pane, loaded: false, opened: false, proj: {}, mcp: [],
-    st: { running: false, busy: false, model: null, mode: 'default', models: [], rc: { state: 'off', url: '', detail: '' }, perms: [], effort: meta.effort || null, choice: meta.model || null },
+    st: { running: false, busy: false, model: null, mode: meta.mode || 'default', models: [], rc: { state: 'off', url: '', detail: '' }, perms: [], effort: meta.effort || null, choice: meta.model || null },
     atts: [], unread: false, rcBusy: false, git: {}, files: [], tasks: new Map(), ctxUse: null, commands: null, limitShown: false, lastText: '',
     ta: $('.composer textarea', pane), sendBtn: $('.send', pane), composer: $('.composer', pane), attsBox: $('.atts', pane),
   };

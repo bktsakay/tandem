@@ -153,7 +153,7 @@ function getChat(sid) {
   ownWrite.set(sid, Date.now());
   chat = new Chat({
     sid, account: ACCOUNTS[meta.account], cwd: meta.cwd, resumeId: meta.claudeId || null, effort: meta.effort || null, model: meta.model || null, fork: !!meta.fork,
-    startMode: meta.claudeId ? null : (meta.mode || null),
+    startMode: meta.mode || null, // sohbetin kayıtlı izin kipi: süreç her açıldığında uygulanır
     on: (ev, data) => {
       ownWrite.set(sid, Date.now()); // sohbet kaydına en son ne zaman biz yazdık (başka yerde açık mı denetimi için)
       if (ev === 'msg') {
@@ -172,6 +172,9 @@ function getChat(sid) {
         if (mt && data.claudeId && mt.claudeId !== data.claudeId) { mt.claudeId = data.claudeId; saveStore(); }
         if (mt && mt.fork && !data.fork) { mt.fork = false; saveStore(); }
         push({ t: 'state', id: sid, s: data });
+      } else if (ev === 'mode') { // izin kipi sohbetle birlikte saklanır (uygulama kapatılıp açılınca korunur)
+        const mt = findSession(sid);
+        if (mt && mt.mode !== data) { mt.mode = data; saveStore(); }
       } else if (ev === 'perm') push({ t: 'perm', id: sid, p: data });
       else if (ev === 'permdone') push({ t: 'permdone', id: sid, request_id: data.request_id });
       else if (ev === 'exit') push({ t: 'exit', id: sid, code: data.code, stderr: data.stderr });
@@ -485,7 +488,7 @@ async function api(p, body) {
       if (!meta.claudeId) return { ok: false, error: 'Dallandırmak için önce bu sohbette en az bir ileti olmalı.' };
       if (store.sessions.length >= 60) return { ok: false, error: 'En çok 60 oturum açılabilir. Kullanmadıklarını silebilirsin.' };
       const copy = { sid: crypto.randomBytes(5).toString('hex'), account: meta.account, cwd: meta.cwd, claudeId: meta.claudeId, fork: true,
-        title: null, autoTitle: ((meta.title || meta.autoTitle || path.basename(meta.cwd)) + ' (dal)').slice(0, 60), effort: meta.effort || null, model: meta.model || null, lastUsed: Date.now() };
+        title: null, autoTitle: ((meta.title || meta.autoTitle || path.basename(meta.cwd)) + ' (dal)').slice(0, 60), effort: meta.effort || null, model: meta.model || null, mode: meta.mode || null, lastUsed: Date.now() };
       try { fs.copyFileSync(histFile(sid), histFile(copy.sid)); } catch { /* geçmiş yoksa boş başlar */ }
       store.sessions.push(copy); store.active = copy.sid; saveStore();
       return { ok: true, session: copy };
@@ -765,7 +768,8 @@ async function main() {
   };
   // Sabit kapı: adres değişmesin (uygulama olarak yüklenirse pencere ayarları korunur).
   // Kapı doluysa rastgele bir kapıya düşülür.
-  server.once('error', () => server.listen(0, '127.0.0.1', ready));
+  // İlk denemenin 'listening' dinleyicisi kaldırılır; yoksa hazır olunca pencere iki kez açılır.
+  server.once('error', () => { server.removeListener('listening', ready); server.listen(0, '127.0.0.1', ready); });
   server.listen(FIXED_PORT, '127.0.0.1', ready);
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);

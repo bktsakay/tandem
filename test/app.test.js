@@ -245,6 +245,30 @@ test('boşta kalan oturumun süreci kapatılır; etkin oturuma dokunulmaz', asyn
   assert.equal(ev.id, a.sid);
 });
 
+test('sohbetin izin kipi saklanır ve uygulama yeniden açılınca aynı kiple sürer', async () => {
+  const dir = tmpDir(); const cwd = path.join(dir, 'proje'); fs.mkdirSync(cwd, { recursive: true });
+  // Birinci oturum süren bir sohbet (devam ettirilir), ikincisi yeni.
+  const store = { accounts: accountsFor(dir), sessions: [{ sid: 'aaaaaaaaaa', account: 'a1', cwd, claudeId: uuid(5), lastUsed: 2 }, { sid: 'bbbbbbbbbb', account: 'a1', cwd, lastUsed: 1 }], active: 'aaaaaaaaaa', recents: [] };
+  let app = await startApp({ dir, store });
+  try { assert.equal((await app.post('/api/mode', { sid: 'aaaaaaaaaa', mode: 'auto' })).ok, true); } finally { await app.stop(); }
+  const saved = JSON.parse(fs.readFileSync(path.join(app.data, 'ayarlar.json'), 'utf8')).sessions;
+  assert.equal(saved.find((x) => x.sid === 'aaaaaaaaaa').mode, 'auto');
+  assert.equal(saved.find((x) => x.sid === 'bbbbbbbbbb').mode, undefined); // öbür sohbete bulaşmaz
+  // Yeniden açılış: süreç başlamadan da kip bilinir; ilk tur kayıtlı kiple çalışır (devam eden sohbette de).
+  app = await startApp({ dir });
+  try {
+    const boot = await app.get('/api/init');
+    assert.equal(boot.sessions.find((x) => x.sid === 'aaaaaaaaaa').mode, 'auto');
+    await app.post('/api/send', { sid: 'aaaaaaaaaa', text: 'yine merhaba' });
+    const ev = await app.waitFor((m) => m.t === 'ev' && m.id === 'aaaaaaaaaa' && m.m.type === 'assistant' && JSON.stringify(m.m).includes('İzin kipi'));
+    assert.ok(JSON.stringify(ev.m).includes('İzin kipi: auto'), JSON.stringify(ev.m).slice(0, 400));
+    assert.ok(JSON.stringify(ev.m).includes('Devam edilen sohbet: ' + uuid(5)));
+    await app.post('/api/send', { sid: 'bbbbbbbbbb', text: 'öbür sohbet' });
+    const other = await app.waitFor((m) => m.t === 'ev' && m.id === 'bbbbbbbbbb' && m.m.type === 'assistant' && JSON.stringify(m.m).includes('İzin kipi'));
+    assert.ok(JSON.stringify(other.m).includes('İzin kipi: default'));
+  } finally { await app.stop(); }
+});
+
 test('klasör varsayılanları yeni oturuma uygulanır; istemler ve hesap tercihi saklanır', async (t) => {
   const dir = tmpDir(); const cwd = path.join(dir, 'proje'); fs.mkdirSync(cwd, { recursive: true });
   const app = await startApp({ dir, store: { accounts: accountsFor(dir), sessions: [{ sid: 'aaaaaaaaaa', account: 'a1', cwd, effort: 'high', model: 'sonnet', lastUsed: 1 }], active: 'aaaaaaaaaa', recents: [] } });
