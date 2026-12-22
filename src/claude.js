@@ -74,8 +74,9 @@ function runOnce(account, args, timeoutMs = 20000, cwd) {
 
 class Chat {
   // on(event, payload): 'msg' (CLI iletisi), 'perm' (izin sorusu), 'permdone', 'state', 'exit'
-  constructor({ sid, account, cwd, resumeId, effort, model, fork, on }) {
+  constructor({ sid, account, cwd, resumeId, effort, model, fork, light, on }) {
     this.sid = sid; this.account = account; this.cwd = cwd; this.on = on;
+    this.light = !!light;              // yalnız kullanım okumak için: özelleştirmeler ve bağdaştırıcılar yüklenmez, sohbet kaydı tutulmaz
     this.effort = effort || null;      // null = Claude Code'un varsayılanı
     this.fork = !!fork;                // dallandırılmış oturum: ilk açılışta sohbet yeni kimlikle kopyalanır
     this.choice = model || null;       // kullanıcının seçtiği model (null = varsayılan); yeniden açılışta korunur
@@ -108,6 +109,7 @@ class Chat {
     if (!cmd) return { ok: false, error: 'claude komutu bulunamadı. Önce Claude Code\'u kur: https://claude.com/claude-code' };
     const args = [...cmd.pre, '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
       '--include-partial-messages', '--permission-prompt-tool', 'stdio'];
+    if (this.light) args.push('--safe-mode', '--strict-mcp-config', '--no-session-persistence');
     // Süren sohbet varsa oradan devam et (kimlik UUID değilse ya da önceki deneme başarısızsa yeni sohbet).
     const resume = this.claudeId && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(this.claudeId) ? this.claudeId : null;
     if (resume) args.push('--resume', resume);

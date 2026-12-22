@@ -61,13 +61,34 @@ function meter(title, x) {
 async function openUsage(aid) {
   const body = $('#usageBody');
   $('#usageTitle').textContent = T('{0} — kullanım ve sınırlar', A.accounts[aid].label);
-  body.textContent = '';
-  body.append(el('div', 'plan', T('Claude Code\'dan okunuyor…')));
   $('#usage').hidden = false;
+  usageDialog.aid = aid;
+  // Son okunan değerler hemen gösterilir; yenisi arkada okunup yerine konur.
+  const old = A.usage[aid];
+  if (old && old.ok) renderUsage(aid, old, T('{0} okundu · yenileniyor…', fmtAgo(old.at)));
+  else { body.textContent = ''; body.append(el('div', 'plan', T('Claude Code\'dan okunuyor…'))); }
   const u = await refreshUsage(aid, true);
-  if ($('#usage').hidden) return;
+  if ($('#usage').hidden || usageDialog.aid !== aid) return;
+  if (!u || !u.ok) {
+    if (old && old.ok) renderUsage(aid, old, T('Yenilenemedi; {0} okunan değerler gösteriliyor.', fmtAgo(old.at)));
+    else { body.textContent = ''; body.append(el('div', 'err', (u && u.error) || T('Kullanım bilgisi alınamadı.'))); }
+    return;
+  }
+  renderUsage(aid, u, T('Az önce okundu'));
+}
+const usageDialog = { aid: null };
+// Ne kadar önce okunduğunu kısa söyler.
+function fmtAgo(at) {
+  const min = Math.floor((Date.now() - (at || 0)) / 60000);
+  if (!at) return T('Daha önce');
+  if (min < 1) return T('Az önce');
+  if (min < 60) return T('{0} dk önce', min);
+  const h = Math.floor(min / 60);
+  return h < 24 ? T('{0} sa önce', h) : T('{0} gün önce', Math.floor(h / 24));
+}
+function renderUsage(aid, u, note) {
+  const body = $('#usageBody');
   body.textContent = '';
-  if (!u || !u.ok) { body.append(el('div', 'err', (u && u.error) || T('Kullanım bilgisi alınamadı.'))); return; }
   const a = A.auth[aid] || {};
   const plan = el('div', 'plan');
   plan.append(a.email ? a.email + ' · ' : '', T('Plan') + ': ', el('b', '', u.plan || T('bilinmiyor')));
@@ -78,6 +99,7 @@ async function openUsage(aid) {
   if (u.seven_day_opus) body.append(meter(T('Haftalık — Opus'), u.seven_day_opus));
   if (u.seven_day_sonnet) body.append(meter(T('Haftalık — Sonnet'), u.seven_day_sonnet));
   if (u.extra && u.extra.enabled) body.append(meter(T('Ek kullanım (aylık)'), { utilization: u.extra.utilization }));
+  if (note) body.append(el('div', 'usagenote', note));
 }
 function closeUsage() { $('#usage').hidden = true; }
 

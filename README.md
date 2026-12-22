@@ -63,7 +63,7 @@ Elle kurmak istersen: `npm install`, `npm run pencere`, sonra `npm run kisayol`.
 - **Hesap seçici (sol alt):** tek satır, seçili hesabı ve **kullanım halkasını** (en dolu sınırın yüzdesi) gösterir.
   Tıklayınca hesaplar arasında geçilir; giriş, çıkış, yeniden adlandırma ve hesap ekleme (en çok 8) aynı menüdedir.
   **Yeni oturum** seçili hesapla açılır.
-- **Kullanım ve sınırlar:** hesap menüsünden. Bir hesap %80 ve %95'i geçince bir kez uyarı gelir. 5 saatlik ve haftalık sınırın ne kadarının dolduğunu, ne kadar
+- **Kullanım ve sınırlar:** sol alttaki kullanım halkasından ya da hesap menüsünden. Son okunan değerler hemen gösterilir, yenisi arkada okunur. Bir hesap %80 ve %95'i geçince bir kez uyarı gelir. 5 saatlik ve haftalık sınırın ne kadarının dolduğunu, ne kadar
   kaldığını ve ne zaman sıfırlanacağını gösterir (Claude Code'un kendi verisi).
 - **Sınır dolunca:** sohbette sınırın dolduğunu ve ne zaman sıfırlanacağını söyleyen bir kart çıkar.
 - **Sohbet (orta):** yanıtlar akarak gelir. Art arda gelen araç çağrıları tek satırda toplanır
@@ -149,6 +149,7 @@ npm start
 | `src/renderer/side.js` | Sol çubuk, hesaplar, kullanım halkaları, ayarlar |
 | `src/renderer/ctx.js` | Sağ panel, görev ve fark ayrıntısı |
 | `src/renderer/dialogs.js` | Giriş, klasör, kullanım ve sohbetler pencereleri |
+| `src/usage.js` | Kullanım ve sınırların okunması: önbellek, hafif yardımcı süreç |
 | `src/terminal.js`, `src/renderer/term.js` | Terminal bölmesi |
 | `src/renderer/busy.js`, `hl.js`, `fileview.js`, `ctxmenu.js`, `resize.js` | Çalışma göstergesi, kod renklendirme, dosya görünümü, sağ tık menüsü, çubuk genişlikleri |
 | `src/renderer/chatnav.js`, `todos.js`, `palette.js`, `split.js`, `ctxusage.js` | Sohbette gezinme ve taslak, yapılacaklar, komut paleti ve kısayollar, yan yana görünüm, bağlam dökümü |

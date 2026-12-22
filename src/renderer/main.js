@@ -89,6 +89,7 @@ async function main() {
   A.homeDir = init.home;
   A.settings = init.settings || A.settings;
   A.openers = init.openers || [];
+  A.usage = { ...(init.usage || {}) }; // son okunan sınırlar: halkalar açılışta hemen görünür, arkada tazelenir
   A.current = A.accounts[A.settings.account] ? A.settings.account : Object.keys(A.accounts)[0];
   applyDuoSettings();
   document.documentElement.lang = A.settings.lang;

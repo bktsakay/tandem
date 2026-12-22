@@ -17,6 +17,7 @@ const { Chat, claudeCommand, buildEnv, runOnce } = require('./claude');
 const project = require('./project');
 const terminal = require('./terminal');
 const createSettingsApi = require('./settingsapi');
+const { createUsage } = require('./usage');
 
 const HOME = os.homedir();
 const ROOT = path.join(__dirname, '..');
@@ -157,6 +158,7 @@ const settingsApi = createSettingsApi({
 });
 function stopAccountChats(accountId) {
   for (const s of store.sessions) if (s.account === accountId) dropChat(s.sid);
+  usage.forget(accountId);
   push({ t: 'reset-account', account: accountId });
 }
 
@@ -182,16 +184,12 @@ async function authStatus(accountId) {
     return { loggedIn: !!j.loggedIn, method: j.authMethod || '', email: j.email || '', org: j.orgName || '', plan: j.subscriptionType || '' };
   } catch { return { loggedIn: false, error: r.error || 'Durum okunamadı' }; }
 }
-// Kullanım bilgisi CLI'dan sorulur: o hesabın çalışan bir sohbeti varsa o, yoksa kısa ömürlü bir süreç.
-async function accountUsage(accountId) {
-  const acc = ACCOUNTS[accountId];
-  if (!acc) return { ok: false, error: 'Bilinmeyen hesap.' };
-  const live = store.sessions.filter((s) => s.account === accountId).map((s) => chats.get(s.sid)).find((c) => c && c.running);
-  if (live) return live.usage();
-  const { Chat: TempChat } = require('./claude');
-  const tmp = new TempChat({ sid: 'kullanim', account: acc, cwd: HOME, on: () => {} });
-  try { return await tmp.usage(); } finally { tmp.stop(); }
-}
+// Hesap kullanımı: önbellekli ve hızlı okuma (src/usage.js).
+const usage = createUsage({
+  accounts: () => ACCOUNTS,
+  liveChat: (accountId) => store.sessions.filter((s) => s.account === accountId).map((s) => chats.get(s.sid)).find((c) => c && c.running),
+  dataDir: DATA_DIR, home: HOME,
+});
 // Windows'un kendi klasör seçme penceresi (scripts/klasor-sec.ps1). Seçilen yolu,
 // iptalde null döndürür; açılamazsa arayüz kendi klasör penceresine düşer.
 function pickFolderNative(title, current) {
@@ -569,6 +567,7 @@ async function handle(req, res) {
         return json(res, 200, {
           accounts: publicAccounts(),
           settings: store.settings,
+          usage: usage.cached(),
           openers: openers().map((o) => ({ id: o.id, label: o.label })),
           sessions: store.sessions,
           active: store.active,
@@ -594,7 +593,7 @@ async function handle(req, res) {
       if (p === '/api/project') { const mt = findSession(url.searchParams.get('sid') || ''); return json(res, 200, mt ? project.projectInfo(ACCOUNTS[mt.account].configDir, mt.cwd) : {}); }
       if (p === '/api/commands') { const c = chats.get(url.searchParams.get('sid') || ''); return json(res, 200, c ? c.commands : []); }
       if (p === '/api/context') { const c = chats.get(url.searchParams.get('sid') || ''); return json(res, 200, c ? await c.contextUsage() : { ok: false }); }
-      if (p === '/api/usage') return json(res, 200, await accountUsage(url.searchParams.get('account') || ''));
+      if (p === '/api/usage') return json(res, 200, await usage.read(url.searchParams.get('account') || ''));
       if (p === '/api/auth/status') return json(res, 200, await authStatus(url.searchParams.get('account') || ''));
       { const g = await settingsApi.get(p, url.searchParams); if (g !== undefined) return json(res, 200, g); }
       if (p === '/api/tmp') { // gönderilmiş görsellerin önizlemesi (yalnız kendi geçici klasörümüz)
@@ -688,6 +687,7 @@ function openBrowserWindow(url) {
 function shutdown() {
   killAuth();
   terminal.stopAll();
+  usage.stop();
   for (const sid of [...chats.keys()]) dropChat(sid);
   try { const l = JSON.parse(fs.readFileSync(LOCK_FILE, 'utf8')); if (l.pid === process.pid) fs.unlinkSync(LOCK_FILE); } catch { /* geç */ }
   setTimeout(() => process.exit(0), 500);

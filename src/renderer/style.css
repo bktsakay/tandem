@@ -624,3 +624,5 @@ body.split .pane:not(.active) .panehead { background: var(--tint-1); }
 .foot { min-width: 0; overflow: hidden; }
 @container (max-width: 520px) { .f-effort, .f-local { display: none; } }
 @container (max-width: 380px) { .f-mode { display: none; } }
+
+.usagenote { margin-top: 14px; color: var(--faint); font-size: 12px; }
