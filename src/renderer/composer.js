@@ -205,6 +205,28 @@ function wireComposer(s) {
 }
 
 let sending = false;
+// Yazı kutusunu boşaltır (gönderilen ya da sıraya alınan iletiden sonra).
+function clearComposer(s) {
+  s.ta.value = '';
+  dropDraft(s);
+  for (const f of s.atts) if (f.url && f.url.startsWith('blob:')) URL.revokeObjectURL(f.url);
+  s.atts = [];
+  renderAtts(s);
+  autoGrow(s.ta);
+}
+// İletiyi Claude'a gönderir ve sohbete ekler. Metin tek bir ileti olarak gider (çok satırlı metin bölünmez);
+// görseller iletinin içine gömülür, diğer dosyalar yol olarak eklenir.
+async function deliver(s, text, files) {
+  const res = await ikili.send(s.sid, text, files);
+  if (!res.ok) { toast(res.error || T('Gönderilemedi')); return false; }
+  if (res.autoTitle) s.autoTitle = res.autoTitle;
+  s.lastUsed = res.lastUsed || Date.now();
+  s.view.addUser(text, files, 0, res.uuid, Date.now());
+  s.view.setTyping(true, T('Düşünüyor'));
+  s.st.busy = true; s.opened = true; s.limitShown = false; s.lastText = text;
+  syncAll();
+  return true;
+}
 async function submit(s) {
   if (sending) return;
   if (s.atts.some((x) => x.busy)) { toast(T('Ek kaydediliyor, bir an bekle…')); return; }
@@ -214,21 +236,11 @@ async function submit(s) {
   sending = true;
   closeSuggest();
   try {
-    // Metin tek bir ileti olarak gider (çok satırlı metin bölünmez); görseller
-    // iletinin içine gömülür, diğer dosyalar yol olarak eklenir.
-    const res = await ikili.send(s.sid, text, files);
-    if (!res.ok) { toast(res.error || T('Gönderilemedi')); return; }
-    if (res.autoTitle) s.autoTitle = res.autoTitle;
-    s.lastUsed = res.lastUsed || Date.now();
-    s.view.addUser(text, files, 0, res.uuid, Date.now());
-    s.view.setTyping(true, T('Düşünüyor'));
-    s.st.busy = true; s.opened = true; s.limitShown = false; s.lastText = text;
-    s.ta.value = '';
-    dropDraft(s);
-    for (const f of s.atts) if (f.url && f.url.startsWith('blob:')) URL.revokeObjectURL(f.url);
-    s.atts = [];
-    renderAtts(s);
-    autoGrow(s.ta);
+    // Aynı sohbet başka bir yerde de açıksa önce uyarı onaylanır.
+    if (await checkElsewhere(s)) { toast(T('Bu sohbet başka bir yerde de açık; önce yazı kutusunun üstündeki uyarıya bak.')); return; }
+    // Claude çalışıyorsa ileti sıraya girer; tur bitince kendiliğinden gönderilir.
+    if (s.st.busy) { enqueue(s, text, files); clearComposer(s); return; }
+    if (await deliver(s, text, files)) clearComposer(s);
   } finally {
     sending = false;
     syncAll();

@@ -11,7 +11,7 @@ function createSession(meta) {
   fillIcons(pane);
   $('#panes').appendChild(pane);
   const s = {
-    sid, account, cwd: meta.cwd, title: meta.title || null, autoTitle: meta.autoTitle || null, pinned: !!meta.pinned, archived: !!meta.archived, lastUsed: meta.lastUsed || 0, pane, loaded: false, opened: false, proj: {}, mcp: [],
+    sid, account, cwd: meta.cwd, worktree: meta.worktree || null, title: meta.title || null, autoTitle: meta.autoTitle || null, pinned: !!meta.pinned, archived: !!meta.archived, lastUsed: meta.lastUsed || 0, pane, loaded: false, opened: false, proj: {}, mcp: [],
     st: { running: false, busy: false, model: null, mode: 'default', models: [], rc: { state: 'off', url: '', detail: '' }, perms: [], effort: meta.effort || null, choice: meta.model || null },
     atts: [], unread: false, rcBusy: false, git: {}, files: [], tasks: new Map(), ctxUse: null, commands: null, limitShown: false, lastText: '',
     ta: $('.composer textarea', pane), sendBtn: $('.send', pane), composer: $('.composer', pane), attsBox: $('.atts', pane),
@@ -53,6 +53,7 @@ function createSession(meta) {
       if (replay) return;
       refreshGit(s); refreshContext(s); refreshUsage(s.account); refreshSessionUsage(s);
       if (!s.limitShown) notify(s, T('Claude işi bitirdi'), sessName(s) + ' · ' + A.accounts[s.account].label);
+      flushQueue(s); // sırada bekleyen ileti varsa gönderilir
     },
     onRateLimit: (info) => onRateLimit(s, info),
     onTodos: (todos) => { s.todos = todos; renderTodos(s); if (sid === A.activeSid) renderCtx(); },
@@ -77,10 +78,30 @@ async function newSession(account, cwd, draft) {
   return s;
 }
 
-async function closeSession(s) {
+// opts.removeWorktree: oturum kendi çalışma ağacındaysa klasörü de kaldırılır (kaydedilmemiş değişiklik varsa git reddeder).
+// Aynı depoda yeni bir oturumu kendi çalışma ağacında (ayrı dal ve klasör) açar.
+async function newWorktreeSession(account, cwd) {
+  const label = await askText(T('Çalışma ağacının adı (dal adı olur)'), '');
+  if (label == null) return null;
+  toast(T('Çalışma ağacı hazırlanıyor…'));
+  const res = await ikili.newWorktree(account, cwd, label);
+  if (!res.ok) { toast(res.error || T('Çalışma ağacı açılamadı')); return null; }
+  const s = createSession(res.session);
+  s.loaded = true;
+  await activate(s.sid);
+  toast(T('Yeni dal: {0}', res.session.worktree.branch));
+  return s;
+}
+
+async function closeSession(s, opts = {}) {
   const closed = await ikili.close(s.sid).catch(() => null);
+  if (opts.removeWorktree && closed && closed.worktree) {
+    const r = await ikili.removeWorktree(closed.worktree.root, closed.worktree.dir);
+    toast(r.ok ? T('Çalışma ağacı kaldırıldı; dalı ({0}) duruyor.', closed.worktree.branch) : T('Çalışma ağacı kaldırılamadı: {0}', r.error || ''));
+  }
   // Silinen oturumun sohbeti soldaki eski sohbetler arasında yeniden belirmesin (kayıt Claude Code'da durur).
   if (closed && closed.claudeId) lsAdd('duo.hiddenConvs', closed.claudeId);
+  disarmLimit(s.sid);
   dropDraft(s);
   if (s.xterm) s.xterm.dispose();
   for (const f of s.atts) if (f.url && f.url.startsWith('blob:')) URL.revokeObjectURL(f.url);
@@ -96,7 +117,7 @@ async function closeSession(s) {
 
 function clearSessionView(s) {
   s.st = { ...s.st, running: false, busy: false, rc: { state: 'off', url: '', detail: '' }, perms: [] };
-  s.files = []; s.tasks.clear(); s.ctxUse = null; s.sessUse = null; s.limitShown = false; s.todos = []; renderTodos(s);
+  s.files = []; s.tasks.clear(); s.ctxUse = null; s.sessUse = null; s.limitShown = false; s.todos = []; renderTodos(s); s.queue = []; renderQueue(s); s.elsewhereOk = false;
   syncRunChip(s);
   s.view.clear();
   s.opened = false;
@@ -196,6 +217,7 @@ function confirmDelete(s, anchor, opts) {
   openMenu(anchor, [
     { head: T('Bu oturum silinsin mi?') },
     { label: T('Evet, sil'), sub: T('Sohbet kaydı Claude Code\'da durur'), danger: true, onClick: () => closeSession(s) },
+    s.worktree ? { label: T('Sil ve çalışma ağacını kaldır'), sub: T('Klasör silinir, dalı kalır; kaydedilmemiş değişiklik varsa kaldırılmaz'), danger: true, onClick: () => closeSession(s, { removeWorktree: true }) } : null,
     { label: T('Vazgeç'), onClick: () => {} },
   ], opts);
 }
@@ -297,6 +319,7 @@ async function activate(sid, opts = {}) {
   refreshGit(s);
   refreshContext(s);
   refreshProject(s);
+  checkElsewhere(s);
   if (opts.soft) return;
   s.view.scrollDown(true);
   s.ta.focus();
@@ -315,6 +338,9 @@ function onRateLimit(s, info) {
   card.append(el('b', '', T('{0} kullanım sınırına ulaştı.', A.accounts[s.account].label)));
   if (resets) card.append(el('div', 'lsub', resets));
   card.append(el('div', 'lsub', T('Sınır sıfırlanınca bu sohbete kaldığın yerden devam edebilirsin.')));
+  // Sıfırlanma anında haber verme ya da son iletiyi yeniden gönderme.
+  const resetAt = info.resetsAt ? info.resetsAt * (info.resetsAt < 1e12 ? 1000 : 1) : 0;
+  if (resetAt > Date.now()) card.append(limitActions(s, resetAt));
   s.view.addNode(card);
   notify(s, T('Kullanım sınırı doldu'), A.accounts[s.account].label);
 }

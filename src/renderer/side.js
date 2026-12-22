@@ -23,7 +23,9 @@ function sessionRow(s, n) {
   if (state === 'busy') { st.classList.add('spark'); st.innerHTML = sparkSvg(); st.title = T('Claude çalışıyor'); }
   else if (state === 'ask') { st.textContent = '!'; st.title = T('Yanıt bekliyor'); }
   else if (state === 'unread') st.title = T('Okunmamış');
-  row.append(dot, el('span', 'nm', sessName(s)), st, more);
+  row.append(dot, el('span', 'nm', sessName(s)));
+  if (s.worktree) { const w = el('span', 'wtag'); w.append(icon('branch')); w.title = T('Kendi çalışma ağacında: {0}', s.worktree.branch); row.append(w); }
+  row.append(st, more);
   row.draggable = true;
   row.dataset.sid = s.sid;
   row.addEventListener('dragstart', (ev) => { ev.dataTransfer.setData('text/x-session', s.sid); ev.dataTransfer.effectAllowed = 'move'; dragSid = s.sid; row.classList.add('dragging'); });
@@ -127,6 +129,7 @@ function projectMenu(anchor, key, cwd, sessions) {
   };
   openMenu(anchor, [
     { label: T('Bu klasörde yeni oturum'), onClick: () => newSession(A.current, cwd) },
+    { label: T('Yeni oturum, ayrı çalışma ağacında'), sub: T('Git deposuysa: kendi dalı ve klasörüyle, öbür oturumlarla çakışmadan'), onClick: () => newWorktreeSession(A.current, cwd) },
     { label: T('Klasörü aç'), onClick: () => ikili.openFolder(cwd) },
     'hr',
     sessions.length
@@ -261,7 +264,8 @@ function renderSide() {
     // Projeye (klasöre) göre gruplar; en son çalışılan proje üstte.
     const groups = new Map();
     const group = (cwd) => { const key = projKey(cwd); if (!groups.has(key)) groups.set(key, { cwd, list: [], old: [], last: 0 }); return groups.get(key); };
-    for (const s of rest) { const g = group(s.cwd); g.list.push(s); g.last = Math.max(g.last, s.lastUsed || 0); }
+    // Kendi çalışma ağacındaki oturum asıl projesinin grubunda görünür.
+    for (const s of rest) { const g = group(s.worktree ? s.worktree.root : s.cwd); g.list.push(s); g.last = Math.max(g.last, s.lastUsed || 0); }
     for (const c of convs) { if (c.starred) continue; const g = group(c.cwd); g.old.push(c); g.last = Math.max(g.last, c.mtime || 0); }
     // Elle verilen sıra (sürükleyerek) korunur; sırası olmayan yeni gruplar en üste, en son çalışılan başa gelir.
     const porder = lsList('duo.projorder');
@@ -358,7 +362,14 @@ function accountMenu(anchor) {
   items.push('hr', { head: acc.label + (a.loggedIn && a.plan ? ` · ${a.plan}` : '') });
   if (a.loggedIn) {
     items.push({ label: T('Kullanım ve sınırlar'), sub: T('Kalan kullanım ve sıfırlanma zamanı'), onClick: () => openUsage(aid) });
-    items.push({ label: T('Hesap ayarları'), sub: T('claude.ai ayarlar sayfası (tarayıcıda)'), onClick: () => ikili.openExternal('https://claude.ai/settings/account') });
+    // claude.ai sayfaları bu hesaba özel bir tarayıcı penceresinde açılır (her hesap kendi girişiyle).
+    const web = (page) => async () => { const r = await ikili.accountWeb(aid, page); if (!r.ok) toast(r.error || T('Açılamadı')); };
+    items.push({ label: T('claude.ai\'da aç'), sub: T('Bu hesaba özel tarayıcı penceresi; ilk seferde bir kez giriş yaparsın'), submenu: () => [
+      { label: T('Kullanım'), onClick: web('usage') },
+      { label: T('Faturalandırma'), onClick: web('billing') },
+      { label: T('Hesap ayarları'), onClick: web('account') },
+      { label: T('Ana sayfa'), onClick: web('home') },
+    ] });
     items.push({ label: T('Hesap değiştir'), sub: T('Bu yuvaya başka bir hesapla gir'), onClick: () => openLogin(aid) });
     items.push({ label: T('Çıkış yap'), danger: true, onClick: async () => { const r = await ikili.logout(aid); if (!r.ok) toast(r.error || T('Çıkış yapılamadı')); refreshAuth(aid); } });
   } else {

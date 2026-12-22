@@ -19,6 +19,7 @@ const terminal = require('./terminal');
 const createSettingsApi = require('./settingsapi');
 const { createUsage } = require('./usage');
 const { pickFolderNative, openers, listDir, findBrowser } = require('./shell');
+const createExtraApi = require('./extraapi');
 
 const HOME = os.homedir();
 const ROOT = path.join(__dirname, '..');
@@ -55,6 +56,7 @@ let PORT = 0;
 let client = null; // tek pencere
 let idleTimer = null;
 const chats = new Map(); // sid -> Chat
+const ownWrite = new Map(); // sid -> bu uygulamanın sohbete son yazma zamanı
 let authPty = null;      // { proc, account }
 
 // ---------- ayarlar ----------
@@ -74,7 +76,7 @@ function loadStore() {
     lang: rs.lang === 'en' ? 'en' : 'tr', notify: !!rs.notify, account: ACCOUNTS[rs.account] ? rs.account : null,
     sendKey: rs.sendKey === 'ctrlEnter' ? 'ctrlEnter' : 'enter', zoom: [90, 100, 110, 125].includes(rs.zoom) ? rs.zoom : 100, confirmClose: rs.confirmClose !== false,
     theme: ['dark', 'light', 'system'].includes(rs.theme) ? rs.theme : 'dark', chatWidth: ['narrow', 'normal', 'wide', 'full'].includes(rs.chatWidth) ? rs.chatWidth : 'normal',
-    groupByProject: rs.groupByProject !== false, showCodeConvs: rs.showCodeConvs !== false, useDesktopIndex: rs.useDesktopIndex === true,
+    groupByProject: rs.groupByProject !== false, showCodeConvs: rs.showCodeConvs !== false, useDesktopIndex: rs.useDesktopIndex === true, checkUpdates: rs.checkUpdates !== false,
   };
 }
 function saveStore() {
@@ -127,6 +129,7 @@ function getChat(sid) {
   chat = new Chat({
     sid, account: ACCOUNTS[meta.account], cwd: meta.cwd, resumeId: meta.claudeId || null, effort: meta.effort || null, model: meta.model || null, fork: !!meta.fork,
     on: (ev, data) => {
+      ownWrite.set(sid, Date.now()); // sohbet kaydına en son ne zaman biz yazdık (başka yerde açık mı denetimi için)
       if (ev === 'msg') {
         let m = data;
         if (m.type === 'user') {
@@ -170,6 +173,8 @@ function newSession(body) {
   if (typeof body.cwd !== 'string' || !isDir(body.cwd)) return { ok: false, error: 'Klasör bulunamadı: ' + body.cwd };
   if (store.sessions.length >= 60) return { ok: false, error: 'En çok 60 oturum açılabilir. Kullanmadıklarını silebilirsin.' };
   const meta = { sid: crypto.randomBytes(5).toString('hex'), account: body.account, cwd: path.resolve(body.cwd), claudeId: null, lastUsed: Date.now() };
+  // Kendi çalışma ağacında açılan oturum: asıl depo ve dal hatırlanır (sol çubukta asıl projenin altında görünür).
+  if (body.worktree && typeof body.worktree.root === 'string') meta.worktree = { root: path.resolve(body.worktree.root), branch: String(body.worktree.branch || '') };
   store.sessions.push(meta);
   store.active = meta.sid;
   pushRecent(meta.cwd);
@@ -187,6 +192,7 @@ async function authStatus(accountId) {
     return { loggedIn: !!j.loggedIn, method: j.authMethod || '', email: j.email || '', org: j.orgName || '', plan: j.subscriptionType || '' };
   } catch { return { loggedIn: false, error: r.error || 'Durum okunamadı' }; }
 }
+const extraApi = createExtraApi({ accounts: () => ACCOUNTS, findSession, chats, ownWrite, sessions: () => store.sessions, newSession: (b) => newSession(b), dataDir: DATA_DIR, root: ROOT });
 // Hesap kullanımı: önbellekli ve hızlı okuma (src/usage.js).
 const usage = createUsage({
   accounts: () => ACCOUNTS,
@@ -284,7 +290,7 @@ const openWithShell = (target) => spawn('explorer.exe', [target], { detached: tr
 async function api(p, body) {
   const sid = typeof body.sid === 'string' ? body.sid : '';
   switch (p) {
-    case '/api/new': return newSession(body);
+    case '/api/new': return newSession({ account: body.account, cwd: body.cwd });
     case '/api/term/start': {
       const meta = findSession(sid);
       if (!meta || !isDir(meta.cwd)) return { ok: false, error: 'Oturum bulunamadı.' };
@@ -300,7 +306,7 @@ async function api(p, body) {
       store.sessions = store.sessions.filter((x) => x.sid !== sid);
       if (store.active === sid) store.active = null;
       saveStore();
-      return { ok: true, claudeId: (closing && closing.claudeId) || null };
+      return { ok: true, claudeId: (closing && closing.claudeId) || null, worktree: (closing && closing.worktree) ? { ...closing.worktree, dir: closing.cwd } : null };
     }
     case '/api/active': { if (findSession(sid)) { store.active = sid; saveStore(); } return { ok: true }; }
     case '/api/send': {
@@ -400,6 +406,7 @@ async function api(p, body) {
       if (typeof body.groupByProject === 'boolean') store.settings.groupByProject = body.groupByProject;
       if (typeof body.showCodeConvs === 'boolean') store.settings.showCodeConvs = body.showCodeConvs;
       if (typeof body.useDesktopIndex === 'boolean') store.settings.useDesktopIndex = body.useDesktopIndex;
+      if (typeof body.checkUpdates === 'boolean') store.settings.checkUpdates = body.checkUpdates;
       if (['dark', 'light', 'system'].includes(body.theme)) store.settings.theme = body.theme;
       if (['narrow', 'normal', 'wide', 'full'].includes(body.chatWidth)) store.settings.chatWidth = body.chatWidth;
       saveStore();
@@ -474,7 +481,12 @@ async function api(p, body) {
       stopAccountChats(String(body.account));
       return { ok: r.code === 0, error: r.code === 0 ? undefined : (r.out.trim().slice(-300) || 'Çıkış yapılamadı') };
     }
-    default: { const r = await settingsApi.post(p, body); return r === undefined ? null : r; }
+    default: {
+      const r = await settingsApi.post(p, body);
+      if (r !== undefined) return r;
+      const x = await extraApi.post(p, body);
+      return x === undefined ? null : x;
+    }
   }
 }
 
@@ -554,6 +566,7 @@ async function handle(req, res) {
       if (p === '/api/usage') return json(res, 200, await usage.read(url.searchParams.get('account') || ''));
       if (p === '/api/auth/status') return json(res, 200, await authStatus(url.searchParams.get('account') || ''));
       { const g = await settingsApi.get(p, url.searchParams); if (g !== undefined) return json(res, 200, g); }
+      { const g = await extraApi.get(p, url.searchParams); if (g !== undefined) return json(res, 200, g); }
       if (p === '/api/tmp') { // gönderilmiş görsellerin önizlemesi (yalnız kendi geçici klasörümüz)
         const f = url.searchParams.get('f') || '';
         if (!inTmp(f) || !/\.png$/i.test(f)) { res.writeHead(404); res.end(); return; }

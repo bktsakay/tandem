@@ -36,6 +36,7 @@ function paletteItems() {
   act(T('Kullanım ve sınırlar'), '', () => openUsage(A.current));
   act(T('Ayarlar'), '', () => openSettings());
   act(T('Kısayollar'), 'Ctrl+/', () => openShortcuts());
+  act(T('Tanıtım turu'), '', () => openGuide());
   act(T('Tema: koyu'), '', () => saveDuo({ theme: 'dark' }));
   act(T('Tema: açık'), '', () => saveDuo({ theme: 'light' }));
   act(T('Tema: sistemle aynı'), '', () => saveDuo({ theme: 'system' }));

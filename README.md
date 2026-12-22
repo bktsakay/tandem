@@ -107,6 +107,20 @@ Elle kurmak istersen: `npm install`, `npm run pencere`, sonra `npm run kisayol`.
 - **Bağlam dökümü:** sağ paneldeki "Bağlam" satırına tıklayınca bağlamın neyle dolduğu (sistem istemi, araçlar, bellek
   dosyaları, beceriler, iletiler) görünür.
 - **Tema ve genişlik:** koyu, açık ya da sistemle aynı tema; sohbet sütununun genişliği ayarlanabilir.
+- **İleti kuyruğu:** Claude çalışırken yazdığın iletiler yazı kutusunun üstünde sıraya girer; düzenler, siler ya da beklemeden gönderirsin.
+- **Sınır sıfırlanınca:** sınır kartındaki düğmelerle sıfırlanma anında haber alırsın ya da son iletin kendiliğinden yeniden gönderilir
+  (uygulamanın açık kalması gerekir).
+- **Değişiklikleri gözden geçirme:** dosya görünümünde satır numarasına tıklayıp not düşer, notları toplu halde Claude'a gönderirsin.
+  "Dosyayı geri al" tek dosyayı son kayda döndürür.
+- **Git çalışma ağaçları:** klasör menüsündeki "Yeni oturum, ayrı çalışma ağacında" oturumu kendi dalında ve klasöründe
+  (`<depo>.worktrees/<ad>`) açar; aynı projedeki oturumlar birbirinin dosyasına dokunmaz.
+- **Başka yerde açık uyarısı:** aynı sohbet kaydına başka bir uygulama da yazıyorsa (örneğin Claude masaüstü uygulaması) yazı
+  kutusunun üstünde uyarı çıkar.
+- **Uzun sohbetler:** geçmişin son bölümü gösterilir; "Daha eski iletileri göster" ile parça parça açılır.
+- **claude.ai penceresi:** hesap menüsündeki "claude.ai'da aç" kullanım, faturalandırma ve hesap ayarlarını o hesaba özel bir
+  tarayıcı penceresinde açar.
+- **Güncelleme:** açılışta günde bir kez GitHub'daki depoya bakılır (Ayarlar › Genel'den kapatılır); git ile indirildiyse tek
+  tıkla güncellenir. İstekte kişisel bilgi gönderilmez.
 - **Ayarlanabilir çubuklar:** sol oturum çubuğu ile sağ panel kenarından sürüklenerek genişletilir; çift tıklama varsayılana döndürür.
 - **Ortam paneli (sağ):** klasör, git dalı, hesap, talimatlar (`CLAUDE.md`), bellek, bağlam doluluğu, bu sohbetin
   kullanımı (Claude'un çalışma süresi, yazılan satırlar, belirteçler),
@@ -159,6 +173,9 @@ npm start
 | `src/renderer/ctx.js` | Sağ panel, görev ve fark ayrıntısı |
 | `src/renderer/dialogs.js` | Giriş, klasör, kullanım ve sohbetler pencereleri |
 | `src/usage.js` | Kullanım ve sınırların okunması: önbellek, hafif yardımcı süreç |
+| `src/shell.js`, `src/extraapi.js` | Kabuk yardımcıları; çalışma ağaçları, dosya geri alma, claude.ai penceresi, güncelleme |
+| `src/renderer/queue.js`, `guide.js` | İleti kuyruğu, uyarı şeridi, sınır hatırlatması; ilk açılış rehberi ve güncelleme denetimi |
+| `test/` | `npm test`: sunucu penceresiz ve sahte `claude` ile açılır; birim ve uçtan uca testler |
 | `src/desktopindex.js` | Claude masaüstü uygulamasının oturum listesi (isteğe bağlı, salt okunur) |
 | `src/terminal.js`, `src/renderer/term.js` | Terminal bölmesi |
 | `src/renderer/busy.js`, `hl.js`, `fileview.js`, `ctxmenu.js`, `resize.js` | Çalışma göstergesi, kod renklendirme, dosya görünümü, sağ tık menüsü, çubuk genişlikleri |
@@ -178,21 +195,47 @@ It runs the official `claude` CLI underneath and never handles your credentials:
 Claude Code's own `claude auth login` / `logout`. Accounts are separated only by the `CLAUDE_CONFIG_DIR` given to
 each child process (`~/.claude`, `~/.claude-hesap2`, …).
 
-**Not an Anthropic product.** "Claude" and "Claude Code" are trademarks of Anthropic.
+**Not an Anthropic product.** "Claude" and "Claude Code" are trademarks of Anthropic. Your use of Claude Code
+through this tool is subject to Anthropic's terms.
 
-**Install:** you need Windows 10/11, Node.js and Claude Code. Download the repository,
-double-click `kur.cmd`, then open the **Tandem** shortcut on your desktop. Switch the interface to English from
-the ⚙ menu at the top left.
+### Install
 
-**Features:** sessions per account and folder; returning to earlier conversations; usage and limits per account with
-reset times; streamed replies with grouped tool calls,
-permission and question cards; `/` command and `@` file suggestions; image paste and drag-and-drop; model, effort and
-permission mode pickers; Remote Control toggle; file diffs and subagent transcripts in the side panel; Windows
-notifications.
+You need Windows 10/11, [Node.js](https://nodejs.org) and Claude Code. Download the repository, double-click
+`kur.cmd`, then open the **Tandem** shortcut on your desktop. Switch the interface to English from
+Settings (⚙, top left) › General › Language. A short intro tour opens on first launch.
 
-**Why not Electron:** unsigned `electron.exe` is blocked on machines with Windows Smart App Control, so the app is a
-small local Node.js server plus a frameless WebView2 window started from PowerShell (it falls back to an Edge app window). The server listens on `127.0.0.1` only and rejects requests
-without the per-launch token.
+### Features
+
+- **Accounts:** one selector at the bottom left; each account has its own config folder and its own sign-in. A usage
+  ring shows the fullest limit; click it for the 5-hour and weekly limits and reset times.
+- **Sessions:** grouped by project folder in the sidebar, with live status. Drag to pin and reorder; drag folder
+  headers to reorder projects. Open two sessions side by side with Ctrl+\.
+- **Earlier conversations:** the account's Claude Code conversations on this computer are listed under their
+  projects and continue where they left off. Conversations created by another account that used the same config
+  folder are hidden. Optionally (Settings › General) the Claude desktop app's session list is read, read-only, to get
+  exact account ownership, pins and archive state; that relies on an undocumented layout and is off by default.
+- **Conversation:** streamed replies, grouped tool calls, permission and question cards (Enter allows, Esc denies
+  when the message box is empty), to-do list, search (Ctrl+F), message times, image preview.
+- **Message box:** `/` commands, `@` files, image paste and drop, drafts kept per session, a queue for messages
+  typed while Claude works, model / effort / permission mode pickers.
+- **Right panel:** environment, context breakdown, changed files, line-numbered diffs with syntax colors. Click a
+  line number to leave a note and send the notes to Claude; revert a single file to the last commit.
+- **Git worktrees:** start a session in its own branch and folder so sessions in the same repo do not clash.
+- **Limits:** when a limit is reached you can be notified at reset time or have the last message re-sent.
+- **Settings:** theme (dark / light / system), text size, conversation width, send key, Claude Code defaults
+  (model, effort, permission mode), permission rules, connectors (MCP).
+- **Command palette** (Ctrl+K), shortcut list (Ctrl+/), custom right-click menus, resizable panels, terminal pane
+  (Ctrl+J), Remote Control toggle, Windows notifications.
+- **Updates:** checks the GitHub repository once a day (can be turned off); one-click update for git clones. No
+  personal information is sent.
+
+### How it works
+
+Unsigned `electron.exe` is blocked on machines with Windows Smart App Control, so the app is a small local Node.js
+server plus a frameless WebView2 window started from PowerShell (it falls back to an Edge app window). The server
+listens on `127.0.0.1` only and rejects requests without the per-launch token.
+
+Run the tests with `npm test`; they start the server without a window against a fake `claude`.
 
 Some server-side error messages are Turkish only.
 

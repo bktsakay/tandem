@@ -236,3 +236,21 @@ details.think summary { cursor: pointer; user-select: none; }
 .tool-head { min-width: 0; }
 .tool-body { min-width: 0; overflow: hidden; }
 .tdetail pre, .tresult { max-width: 100%; overflow-x: auto; }
+
+/* daha eski iletileri göster */
+.olderbtn { align-self: center; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--muted); font-size: 12.5px; background: var(--side); }
+.olderbtn:hover { color: var(--text); background: var(--hover); }
+
+/* ---------- ileti kuyruğu ve uyarı şeridi ---------- */
+.queuestrip, .warnstrip { margin: 0 2px 8px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--side); padding: 8px 10px; font-size: 13px; }
+.queuestrip[hidden], .warnstrip[hidden] { display: none; }
+.qhead2 { color: var(--faint); font-size: 12px; padding: 0 2px 6px; }
+.qrow { display: flex; align-items: center; gap: 8px; min-height: 30px; }
+.qnum { flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--tint-2); color: var(--muted); font-size: 11px; display: grid; place-items: center; }
+.qtxt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qact { flex: none; height: 26px; padding: 0 9px; border-radius: 7px; color: var(--muted); font-size: 12.5px; }
+.qact:hover { background: var(--hover); color: var(--text); }
+.qact.icononly { width: 26px; padding: 0; display: grid; place-items: center; } .qact.icononly svg { width: 14px; height: 14px; }
+.warnstrip { display: flex; align-items: center; gap: 10px; border-color: color-mix(in srgb, var(--warn) 45%, var(--line-2)); box-shadow: inset 3px 0 0 var(--warn); }
+.warnstrip .wtext { flex: 1; min-width: 0; line-height: 1.4; }
+.warnstrip .qact { border: 1px solid var(--line-2); color: var(--text); }

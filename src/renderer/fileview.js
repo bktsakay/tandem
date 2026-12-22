@@ -1,5 +1,5 @@
 'use strict';
-/* global A, $, el, btn, T, toast, ikili, baseName, showDetail, highlightLine, langOf */
+/* global A, $, el, btn, T, toast, ikili, baseName, showDetail, highlightLine, langOf, openMenu, refreshGit */
 // Sağ paneldeki dosya görünümü: satır numaralı, renklendirilmiş kod; git farkı varsa eklenen ve silinen satırlar.
 
 // Yolu kısaltır: oturumun klasöründeyse ona göre, değilse son üç parça.
@@ -29,7 +29,38 @@ function parseDiff(text) {
   return rows;
 }
 
-function codeView(rows, lang, isDiff) {
+// Gözden geçirme notları: dosya -> [{ line, code, text }]. Satır numarasına tıklayınca not yazılır;
+// "Claude'a gönder" notları yazı kutusuna derli toplu koyar.
+const review = new Map();
+function reviewNotes(file) { if (!review.has(file)) review.set(file, []); return review.get(file); }
+function noteEditor(file, r, row, onChange) {
+  const line = r.n || r.o;
+  const notes = reviewNotes(file);
+  const existing = notes.find((x) => x.line === line && x.kind === r.kind);
+  const box = el('div', 'rnote');
+  const input = el('textarea'); input.rows = 2; input.spellcheck = false; input.placeholder = T('Bu satır için Claude\'a not…'); input.setAttribute('aria-label', T('Satır notu'));
+  input.value = existing ? existing.text : '';
+  const save = () => {
+    const text = input.value.trim();
+    const i = notes.findIndex((x) => x.line === line && x.kind === r.kind);
+    if (i !== -1) notes.splice(i, 1);
+    if (text) notes.push({ line, kind: r.kind, code: r.text.trim().slice(0, 120), text });
+    row.classList.toggle('noted', !!text);
+    box.remove();
+    onChange();
+  };
+  input.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); save(); }
+    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); box.remove(); }
+  });
+  const acts = el('div', 'rnacts');
+  acts.append(btn('ghost', T('Notu kaydet'), save), btn('ghost', T('Vazgeç'), () => box.remove()));
+  box.append(input, acts);
+  row.after(box);
+  input.focus();
+}
+
+function codeView(rows, lang, isDiff, file, onChange) {
   const view = el('div', 'codeview' + (isDiff ? ' isdiff' : ''));
   const inner = el('div', 'cv');
   const max = rows.reduce((m, r) => Math.max(m, r.o || 0, r.n || 0), 1);
@@ -42,6 +73,11 @@ function codeView(rows, lang, isDiff) {
     const ct = el('span', 'ct');
     highlightLine(ct, r.text, lang);
     row.append(ct);
+    if (file) {
+      // Satır numarasına tıklayınca o satıra not düşülür.
+      if (reviewNotes(file).some((x) => x.line === (r.n || r.o) && x.kind === r.kind)) row.classList.add('noted');
+      for (const ln of row.querySelectorAll('.ln')) { ln.title = T('Bu satıra not ekle'); ln.addEventListener('click', () => { const open = row.nextElementSibling; if (open && open.classList.contains('rnote')) open.remove(); else noteEditor(file, r, row, onChange); }); }
+    }
     inner.append(row);
   }
   view.append(inner);
@@ -85,6 +121,40 @@ async function openDiff(file) {
     note.textContent = T('Dosyanın tamamı');
     note.title = T('Git\'te karşılaştırılacak sürüm yok; dosyanın tamamı gösteriliyor.');
   }
-  box.append(codeView(rows, lang, r.kind === 'diff'));
+  // Gözden geçirme çubuğu: not sayısı, notları Claude'a gönderme, dosyayı son kayda döndürme.
+  const rbar = el('div', 'fbar rbar');
+  const sync = () => {
+    rbar.textContent = '';
+    const notes = reviewNotes(file);
+    rbar.append(el('span', 'fnote', notes.length ? T('{0} not', notes.length) : T('Not eklemek için satır numarasına tıkla')), el('span', 'grow'));
+    if (notes.length) {
+      rbar.append(btn('ghost', T('Notları sil'), () => { review.set(file, []); openDiff(file); }));
+      rbar.append(btn('primary', T('Claude\'a gönder'), () => {
+        const lines = notes.slice().sort((a, b) => a.line - b.line).map((x) => `- ${T('satır {0}', x.line)}${x.code ? ' (`' + x.code.replace(/`/g, "'") + '`)' : ''}: ${x.text}`);
+        const text = T('`{0}` dosyası için notlarım:', sp.dirs.filter((d) => d !== '…').concat(sp.name).join('/')) + '\n' + lines.join('\n');
+        s.ta.value = (s.ta.value.trim() ? s.ta.value.replace(/\s+$/, '') + '\n\n' : '') + text;
+        s.ta.dispatchEvent(new Event('input')); s.ta.focus();
+        review.set(file, []);
+        toast(T('Notlar yazı kutusuna eklendi.'));
+        openDiff(file);
+      }));
+    }
+    if (r.kind === 'diff') {
+      const undo = btn('ghost deny', T('Dosyayı geri al'), () => openMenu(undo, [
+        { head: T('Bu dosyadaki kaydedilmemiş değişiklikler silinsin mi?') },
+        { label: T('Evet, son kayda döndür'), sub: T('Geri alınamaz'), danger: true, onClick: async () => {
+          const res = await ikili.revertFile(s.sid, file);
+          if (!res.ok) { toast(res.error || T('Geri alınamadı')); return; }
+          toast(T('Dosya son kayda döndürüldü.'));
+          refreshGit(s);
+          openDiff(file);
+        } },
+        { label: T('Vazgeç'), onClick: () => {} },
+      ], { alignRight: true }));
+      rbar.append(undo);
+    }
+  };
+  sync();
+  box.append(rbar, codeView(rows, lang, r.kind === 'diff', file, sync));
   if (r.cut) box.append(el('div', 'dnote', T('Çok uzun; yalnız başı gösteriliyor.')));
 }

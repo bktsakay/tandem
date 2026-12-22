@@ -185,6 +185,8 @@ async function main() {
   });
   ikili.on('hello', ({ states }) => {
     for (const s of A.sess.values()) if (states[s.sid]) { s.st = states[s.sid]; s.opened = true; }
+    restoreArms();
+    maybeShowGuide();
     const first = A.sess.get(init.active) || [...A.sess.values()].find((s) => !s.archived) || [...A.sess.values()][0];
     if (first) activate(first.sid); else syncAll();
   });
@@ -224,7 +226,7 @@ async function main() {
     if (ev.ctrlKey && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === 'f') { const s = A.sess.get(A.activeSid); if (s) { ev.preventDefault(); ev.stopPropagation(); openFind(s); } return; }
     if (ev.key === 'Escape' && $('#ask').hidden && !$('#settings').hidden && $('#menu').hidden) { closeSettings(); ev.preventDefault(); ev.stopPropagation(); return; }
     if (ev.key === 'Escape' && $('#ask').hidden && closeTopDialog()) { ev.preventDefault(); ev.stopPropagation(); return; }
-    if (ev.key === 'Escape' && (closePalette() || closeShortcuts() || closeAllConversations())) { ev.preventDefault(); ev.stopPropagation(); return; }
+    if (ev.key === 'Escape' && (closePalette() || closeShortcuts() || closeAllConversations() || closeGuide())) { ev.preventDefault(); ev.stopPropagation(); return; }
     if (ev.ctrlKey && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === 'k') { ev.preventDefault(); ev.stopPropagation(); openPalette(); return; }
     if (ev.ctrlKey && !ev.shiftKey && !ev.altKey && ev.key === '\\') { ev.preventDefault(); ev.stopPropagation(); toggleSplit(); return; }
     if ((ev.ctrlKey && !ev.altKey && ev.key === '/') || ev.key === 'F1') { ev.preventDefault(); ev.stopPropagation(); if (!closeShortcuts()) openShortcuts(); return; }
@@ -247,6 +249,7 @@ async function main() {
 
   if (!init.claudeFound) toast(T('claude komutu bulunamadı. Önce Claude Code\'u kur.'));
   syncAll();
+  maybeCheckUpdate();
   refreshCodeConvs(A.current);
   for (const aid of Object.keys(A.accounts)) refreshAuth(aid);
   // Kullanım halkaları ara sıra tazelenir.

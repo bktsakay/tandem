@@ -95,6 +95,26 @@ function tabGeneral(pane) {
   pane.append(setRow(T('Bildirimler'), T('İş bitince ya da izin beklenince haber ver'), setSwitch(A.settings.notify, async (on) => { await requestNotify(on); renderSettings(); }, T('Bildirimler'))));
   pane.append(setRow(T('Kapatırken sor'), T('Claude çalışırken pencere kapatılmadan önce onay ister'), setSwitch(A.settings.confirmClose !== false, async (on) => { await saveDuo({ confirmClose: on }); renderSettings(); }, T('Kapatırken sor'))));
 
+  // Güncelleme: açılışta denetleme ayarı, elle denetleme ve (git ile indirildiyse) tek tıkla güncelleme.
+  pane.append(el('h3', '', T('Güncelleme')));
+  pane.append(setRow(T('Açılışta güncelleme denetle'), T('Günde bir kez GitHub\'daki depoya bakılır; kişisel bilgi gönderilmez'), setSwitch(A.settings.checkUpdates !== false, async (on) => { await saveDuo({ checkUpdates: on }); renderSettings(); }, T('Açılışta güncelleme denetle'))));
+  const upActs = el('div', 'setacts');
+  upActs.append(btn('ghost', T('Şimdi denetle'), async () => { const p = checkForUpdate(false); renderSettings(); await p; renderSettings(); }));
+  const us = update.state;
+  if (us && us.ok && us.behind) {
+    if (us.git && !us.dirty && !us.ahead) upActs.append(btn('primary', T('Güncelle'), async () => {
+      toast(T('Güncelleniyor…'));
+      const r = await ikili.updateApply();
+      if (!r.ok) { toast(r.error || T('Güncellenemedi')); return; }
+      update.state = { ...us, behind: 0 };
+      toast(T('Güncellendi. Değişikliklerin görünmesi için Tandem\'i kapatıp yeniden aç.'));
+      renderSettings();
+    }));
+    else upActs.append(btn('ghost', T('GitHub\'da aç'), () => ikili.openExternal(us.url)));
+  }
+  pane.append(setRow(T('Sürüm'), updateSummary() || T('Henüz denetlenmedi.'), upActs));
+  pane.append(setRow(T('Tanıtım turu'), T('İlk açılıştaki kısa rehberi yeniden göster'), btn('ghost', T('Göster'), () => { closeSettings(); openGuide(); })));
+
   pane.append(el('h3', '', T('Hesaplar')));
   for (const [aid, acc] of Object.entries(A.accounts)) {
     const a = A.auth[aid] || {};

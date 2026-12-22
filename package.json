@@ -5,6 +5,7 @@
   "main": "src/server.js",
   "author": "bktsakay",
   "license": "MIT",
+  "repository": "github:bktsakay/tandem",
   "private": true,
   "scripts": {
     "start": "node src/server.js",

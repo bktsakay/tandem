@@ -666,3 +666,26 @@ body.split .pane:not(.active) .panehead { background: var(--tint-1); }
 .welcome-btns { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); }
 .wbtn { min-width: 0; }
 .wbtn b, .wbtn small { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- dosya görünümünde gözden geçirme ---------- */
+.rbar { padding-top: 0; }
+.rbar .primary { height: 26px; padding: 0 10px; font-size: 12.5px; }
+.codeview .cl .ln { cursor: pointer; }
+.codeview .cl .ln:hover { color: var(--text); }
+.cl.noted { box-shadow: inset 3px 0 0 var(--a1); }
+.rnote { position: sticky; left: 0; width: min(100%, 560px); margin: 4px 10px 6px; padding: 8px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--pop); white-space: normal; font-family: var(--ui); }
+.rnote textarea { width: 100%; resize: vertical; min-height: 44px; background: var(--bg); color: var(--text); border: 1px solid var(--line-2); border-radius: 6px; padding: 6px 8px; font: 13px/1.4 var(--ui); outline: 0; user-select: text; }
+.rnacts { display: flex; gap: 6px; margin-top: 6px; }
+.rnacts .ghost { height: 26px; padding: 0 9px; font-size: 12.5px; }
+
+.srow .wtag { flex: none; display: inline-flex; color: var(--faint); } .srow .wtag svg { width: 13px; height: 13px; }
+
+/* ---------- ilk açılış rehberi ---------- */
+.dialog.guidedlg { width: min(520px, 100%); height: auto; }
+.guidebody { padding: 6px 22px 4px; min-height: 172px; }
+.guidebody .gstep { color: var(--faint); font-size: 12px; }
+.guidebody h2 { margin: 6px 0 8px; font: 400 24px/1.2 var(--serif); }
+.guidebody p { margin: 0; color: var(--muted); line-height: 1.55; font-size: 14px; }
+.guidefoot { display: flex; align-items: center; gap: 8px; padding: 14px 18px 16px; }
+.guidefoot .grow { flex: 1; }
+.gdots { display: inline-flex; gap: 6px; } .gdots i { width: 6px; height: 6px; border-radius: 50%; background: var(--line-3); } .gdots i.on { background: var(--a1); }

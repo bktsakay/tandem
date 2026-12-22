@@ -283,6 +283,47 @@ async function listBranches(cwd) {
   const out = await git(cwd, ['branch', '--format=%(refname:short)', '--sort=-committerdate']);
   return out ? out.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 40) : [];
 }
+// Tek bir dosyadaki kaydedilmemiş değişiklikleri son kayda (HEAD) döndürür. Yalnız klasörün içindeki, izlenen dosyalar için.
+async function revertFile(cwd, file) {
+  const full = path.resolve(cwd, file);
+  const rel = path.relative(cwd, full);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return { ok: false, error: 'Dosya bu klasörün dışında.' };
+  const tracked = await git(cwd, ['ls-files', '--error-unmatch', '--', rel]);
+  if (tracked === null) return { ok: false, error: 'Dosya git tarafından izlenmiyor; geri alınacak sürümü yok.' };
+  return new Promise((resolve) => {
+    execFile('git', ['-C', cwd, 'checkout', 'HEAD', '--', rel], { timeout: 15000, windowsHide: true }, (err, out, stderr) => {
+      resolve(err ? { ok: false, error: String(stderr || err.message).trim().split('\n').slice(0, 2).join(' ') } : { ok: true });
+    });
+  });
+}
+
+// ---------- git çalışma ağaçları ----------
+// Aynı depoda her oturum kendi dalında ve kendi klasöründe çalışabilsin diye. Klasörler deponun yanında,
+// "<depo>.worktrees/<ad>" altında açılır (deponun içini kirletmez).
+const gitRun = (cwd, args, timeout = 30000) => new Promise((resolve) => {
+  execFile('git', ['-C', cwd, ...args], { timeout, windowsHide: true }, (err, out, stderr) => {
+    resolve(err ? { ok: false, error: String(stderr || err.message).trim().split('\n').slice(0, 3).join(' ') } : { ok: true, out: String(out) });
+  });
+});
+const worktreeBase = (root) => path.join(path.dirname(root), path.basename(root) + '.worktrees');
+async function createWorktree(cwd, label) {
+  const top = ((await git(cwd, ['rev-parse', '--show-toplevel'])) || '').trim();
+  if (!top) return { ok: false, error: 'Bu klasör bir git deposu değil.' };
+  const root = path.resolve(top);
+  const slug = String(label || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || 'oturum';
+  const name = `${slug}-${Math.random().toString(16).slice(2, 6)}`;
+  const dir = path.join(worktreeBase(root), name);
+  const branch = 'tandem/' + name;
+  const r = await gitRun(root, ['worktree', 'add', '-b', branch, dir]);
+  return r.ok ? { ok: true, root, dir, branch } : r;
+}
+// Yalnız bu uygulamanın açtığı çalışma ağaçları kaldırılır. Kaydedilmemiş değişiklik varsa git reddeder (zorlanmaz); dal silinmez.
+async function removeWorktree(root, dir) {
+  const full = path.resolve(dir);
+  if (path.dirname(full).toLowerCase() !== worktreeBase(path.resolve(root)).toLowerCase()) return { ok: false, error: 'Bu klasör Tandem\'in açtığı bir çalışma ağacı değil.' };
+  return gitRun(root, ['worktree', 'remove', full]);
+}
+
 async function switchBranch(cwd, branch) {
   const all = await listBranches(cwd);
   if (!all.includes(branch)) return { ok: false, error: 'Dal bulunamadı.' };
@@ -302,4 +343,6 @@ function projectInfo(configDir, cwd) {
   return { instructions: instr, memory };
 }
 
-module.exports = { gitInfo, fileDiff, searchFiles, listConversations, listAllConversations, loadConversation, projectInfo, listBranches, switchBranch, listChanges };
+const recordFile = (configDir, cwd, id) => path.join(projectDir(configDir, cwd), id + '.jsonl');
+
+module.exports = { recordFile, revertFile, createWorktree, removeWorktree, gitInfo, fileDiff, searchFiles, listConversations, listAllConversations, loadConversation, projectInfo, listBranches, switchBranch, listChanges };

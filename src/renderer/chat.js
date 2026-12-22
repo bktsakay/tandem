@@ -105,12 +105,15 @@
     let turnUuid = null;       // bu turu başlatan iletinin kimliği (geri alma için)
 
     const nearBottom = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 140;
-    const scrollDown = (force) => { if (force || nearBottom()) scroller.scrollTop = scroller.scrollHeight; };
+    let insertAt = null;      // eski iletiler üste eklenirken: önüne eklenecek düğüm (normalde sona eklenir)
+    let older = [];           // henüz gösterilmeyen eski geçmiş kayıtları
+    let moreBtn = null;
+    const scrollDown = (force) => { if (insertAt) return; if (force || nearBottom()) scroller.scrollTop = scroller.scrollHeight; };
     function add(node, keepGroup) {
-      const stick = nearBottom();
+      const stick = !insertAt && nearBottom();
       if (!keepGroup) group = null;
       if (empty) { empty.remove(); empty = null; }
-      inner.insertBefore(node, typing);
+      inner.insertBefore(node, insertAt || typing);
       if (stick) scroller.scrollTop = scroller.scrollHeight;
       return node;
     }
@@ -518,7 +521,7 @@
 
     function clear() {
       endLive();
-      tools.clear(); perms.clear(); group = null; turnEdits = new Map();
+      tools.clear(); perms.clear(); group = null; turnEdits = new Map(); older = []; moreBtn = null; insertAt = null;
       inner.textContent = '';
       inner.append(typing);
       setTyping(false);
@@ -526,9 +529,37 @@
       showEmpty();
     }
 
+    // Geçmişin yalnız son bölümü çizilir; daha eskiler üstteki düğmeyle parça parça eklenir (uzun sohbetlerde hız için).
+    const PAGE = 150;
+    const cutAt = (list) => { let from = Math.max(0, list.length - PAGE); while (from > 0 && list[from].type !== 'ikili_user') from--; return from; };
+    function syncMore() {
+      if (!older.length) { if (moreBtn) { moreBtn.remove(); moreBtn = null; } return; }
+      if (!moreBtn) { moreBtn = btn('olderbtn', null, showOlder); inner.insertBefore(moreBtn, inner.firstChild); }
+      moreBtn.textContent = T('Daha eski iletileri göster ({0})', older.filter((m) => m.type === 'ikili_user').length);
+    }
+    function showOlder() {
+      if (!older.length || !moreBtn) return;
+      const from = cutAt(older);
+      const chunk = older.slice(from); older = older.slice(0, from);
+      // Süren turun durumu saklanır; eski bölüm kendi durumuyla, düğmenin hemen altına çizilir.
+      const saved = { group, turnEdits, turnUuid, live };
+      group = null; turnEdits = new Map(); turnUuid = null; live = null;
+      const had = new Set(tools.keys());
+      const before = scroller.scrollHeight; const top = scroller.scrollTop;
+      insertAt = moreBtn.nextSibling || typing;
+      for (const m of chunk) handle(m, true);
+      for (const [id, t] of tools) if (!had.has(id) && t.st.classList.contains('run')) t.st.className = 'tstatus idle';
+      insertAt = null;
+      ({ group, turnEdits, turnUuid, live } = saved);
+      syncMore();
+      scroller.scrollTop = top + (scroller.scrollHeight - before); // görünen yer kaymasın
+    }
     function loadHistory(entries) {
-      for (const m of entries) handle(m, true);
+      const from = cutAt(entries);
+      older = entries.slice(0, from);
+      for (const m of entries.slice(from)) handle(m, true);
       settleTools();
+      syncMore();
       scrollDown(true);
     }
 
