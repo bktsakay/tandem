@@ -1,10 +1,15 @@
 'use strict';
 // Arayüz ile yerel sunucu arasındaki köprü (fetch + tek WebSocket).
 (() => {
-  const get = (url) => fetch(url, { cache: 'no-store' }).then((r) => r.json());
+  // Sunucu hata iletilerini Türkçe döndürür; arayüz İngilizceyse burada çevrilir.
+  const tr = (r) => { if (r && typeof r.error === 'string') r.error = TE(r.error); return r; };
+  const get = (url) => fetch(url, { cache: 'no-store' }).then((r) => r.json()).then(tr);
+  // Sohbet listelerinde adsız sohbetin yer tutucu başlığı da sunucudan Türkçe gelir.
+  const titles = (r) => { for (const c of (Array.isArray(r) ? r : (r && r.items) || [])) if (c && typeof c.title === 'string') c.title = TE(c.title); return r; };
   const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
     .then((r) => r.json())
-    .catch((e) => ({ ok: false, error: 'Sunucuya ulaşılamadı: ' + e.message }));
+    .catch((e) => ({ ok: false, error: 'Sunucuya ulaşılamadı: ' + e.message }))
+    .then(tr);
   const handlers = {};
   const emit = (k, v) => (handlers[k] || []).forEach((fn) => fn(v));
   let ws = null;
@@ -61,8 +66,8 @@
     sessionUsage: (sid) => get('/api/session-usage?sid=' + encodeURIComponent(sid)),
     fork: (sid) => post('/api/fork', { sid }),
     openWith: (sid, app) => post('/api/open-with', { sid, app }),
-    conversations: (sid) => get('/api/conversations?sid=' + encodeURIComponent(sid)),
-    convSearch: (account, q) => get('/api/conv/search?account=' + encodeURIComponent(account) + '&q=' + encodeURIComponent(q)),
+    conversations: (sid) => get('/api/conversations?sid=' + encodeURIComponent(sid)).then(titles),
+    convSearch: (account, q) => get('/api/conv/search?account=' + encodeURIComponent(account) + '&q=' + encodeURIComponent(q)).then(titles),
     usageHistory: (account) => get('/api/usage/history?account=' + encodeURIComponent(account)),
     pr: (sid) => get('/api/pr?sid=' + encodeURIComponent(sid)),
     chatBrowser: (id, own) => post('/api/account/chat-browser', { id, own }),
@@ -75,7 +80,7 @@
     removeWorktree: (root, dir) => post('/api/worktree/remove', { root, dir }),
     revertFile: (sid, file) => post('/api/git/revert', { sid, file }),
     convBusy: (sid) => get('/api/conv/busy?sid=' + encodeURIComponent(sid)),
-    allConversations: (account) => get('/api/conv/all?account=' + encodeURIComponent(account)),
+    allConversations: (account) => get('/api/conv/all?account=' + encodeURIComponent(account)).then(titles),
     resume: (sid, id) => post('/api/resume', { sid, id }),
     files: (sid, q) => get('/api/files?sid=' + encodeURIComponent(sid) + '&q=' + encodeURIComponent(q || '')),
     diff: (sid, file) => get('/api/diff?sid=' + encodeURIComponent(sid) + '&file=' + encodeURIComponent(file)),

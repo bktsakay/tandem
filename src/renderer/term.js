@@ -1,5 +1,5 @@
 'use strict';
-/* global A, $, T, toast, ikili, Terminal, FitAddon */
+/* global A, $, T, toast, ikili, Terminal, FitAddon, soon */
 // Terminal bölmesi: oturumun klasöründe açılan PowerShell (başlıktaki düğme ya da Ctrl+J).
 
 function toggleTerminal(s, force) {
@@ -32,7 +32,7 @@ function toggleTerminal(s, force) {
     }).observe($('.termbox', s.pane));
     $('.termclose', s.pane).addEventListener('click', () => toggleTerminal(s, false));
   }
-  requestAnimationFrame(async () => {
+  soon(async () => {
     try { s.xfit.fit(); } catch { /* geç */ }
     if (!s.termOn) {
       const r = await ikili.termStart(s.sid, s.xterm.cols, s.xterm.rows);

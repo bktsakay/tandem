@@ -227,7 +227,7 @@ details.think summary { cursor: pointer; user-select: none; }
 .perm:not(.ask) { border-color: color-mix(in srgb, var(--warn) 45%, var(--line-2)); box-shadow: inset 3px 0 0 var(--warn); padding-left: 16px; }
 .perm .tdetail pre.cmd { position: relative; padding-left: 26px; }
 .perm .tdetail pre.cmd::before { content: "$"; position: absolute; left: 10px; color: var(--faint); user-select: none; }
-.pbtns kbd { margin-left: 8px; font: 10.5px var(--ui); padding: 1px 5px; border-radius: 4px; border: 1px solid currentColor; opacity: .55; }
+.pbtns kbd { margin-left: 8px; font: 10.5px var(--ui); padding: 1px 5px; border-radius: 4px; border: 1px solid currentColor; color: inherit; opacity: .8; }
 
 /* Araç grubu açılınca uzun komut satırları sütunu genişletmesin: satırlar sohbet genişliğinde kalır, taşan metin kırpılır. */
 .chat { overflow-x: hidden; }

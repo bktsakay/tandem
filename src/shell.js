@@ -1,7 +1,7 @@
 'use strict';
 // Windows kabuğuyla ilgili yardımcılar: klasör seçme penceresi, "Şununla aç" uygulamaları,
 // klasör listesi ve kurulu tarayıcının bulunması.
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
@@ -83,4 +83,15 @@ function findBrowser() {
   return null;
 }
 
-module.exports = { pickFolderNative, openers, listDir, findBrowser };
+// Bağımsız bir program başlatır (düzenleyici, tarayıcı, Dosya Gezgini). Başlatılamazsa (dosya yok, klasör silinmiş,
+// Windows engelledi) hata olayı dinlenir: dinlenmeyen hata olayı sunucunun tamamını düşürürdü.
+function launch(file, args, opts = {}) {
+  try {
+    const p = spawn(file, args, { detached: true, stdio: 'ignore', ...opts });
+    p.on('error', () => { /* başlatılamadı */ });
+    p.unref();
+    return true;
+  } catch { return false; }
+}
+
+module.exports = { pickFolderNative, openers, listDir, findBrowser, launch };

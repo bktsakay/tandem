@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { startApp, tmpDir, writeRecord, uuid } = require('./helpers');
 
@@ -279,4 +280,92 @@ test('kullanım geçmişine nokta yazılır', async (t) => {
   assert.equal(h.points.length, 1);
   assert.equal(typeof h.points[0].h5, 'number');
   assert.equal((await app.get('/api/usage/history?account=a2')).points.length, 0);
+});
+
+test('dış program başlatılamazsa sunucu ayakta kalır', async (t) => {
+  const app = await startApp({ env: { CLAUDE_IKILI_BROWSER_CMD: JSON.stringify([path.join(os.tmpdir(), 'olmayan-klasor-tandem', 'yok.exe')]) } });
+  t.after(app.stop);
+  await app.post('/api/account/web', { account: 'a1', page: 'usage' });
+  await new Promise((r) => setTimeout(r, 700));
+  const ping = await app.get('/api/init');
+  assert.ok(ping && ping.accounts, 'sunucu yanıt vermiyor');
+});
+
+test('klasörü silinmiş oturum anlaşılır hata verir, takılı kalmaz', async (t) => {
+  const dir = tmpDir();
+  const gone = path.join(dir, 'silinecek');
+  fs.mkdirSync(gone);
+  const app = await startApp({ dir, store: { sessions: [{ sid: 'aaaaaaaaaa', account: 'a1', cwd: gone, lastUsed: Date.now() }], active: 'aaaaaaaaaa' } });
+  t.after(app.stop);
+  fs.rmSync(gone, { recursive: true, force: true });
+  const open = await app.post('/api/open-session', { sid: 'aaaaaaaaaa' });
+  assert.equal(open.ok, false);
+  assert.match(open.error, /Klasör bulunamadı/);
+  const sent = await app.post('/api/send', { sid: 'aaaaaaaaaa', text: 'merhaba' });
+  assert.equal(sent.ok, false);
+  assert.match(sent.error, /Klasör bulunamadı/);
+  const init = await app.get('/api/init');
+  assert.ok(init.accounts, 'sunucu yanıt vermiyor');
+});
+
+test('bozuk ayar dosyası uygulamayı düşürmez; kopyası saklanır', async () => {
+  for (const content of ['{"accounts": [', 'null', '[1,2]', '{"sessions": "x", "settings": 5, "recents": [1, null], "projects": [], "active": {}}']) {
+    const dir = tmpDir();
+    fs.mkdirSync(path.join(dir, 'veri'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'veri', 'ayarlar.json'), content);
+    const app = await startApp({ dir });
+    try {
+      const init = await app.get('/api/init');
+      assert.equal(Object.keys(init.accounts).length, 2, content);
+      assert.deepEqual(init.sessions, [], content);
+      if (content !== '{"sessions": "x", "settings": 5, "recents": [1, null], "projects": [], "active": {}}') {
+        assert.equal(fs.readFileSync(path.join(dir, 'veri', 'ayarlar.bozuk.json'), 'utf8'), content);
+      }
+      const made = await app.post('/api/new', { account: 'a1', cwd: dir });
+      assert.equal(made.ok, true);
+      assert.doesNotThrow(() => JSON.parse(fs.readFileSync(path.join(dir, 'veri', 'ayarlar.json'), 'utf8')));
+      assert.equal(fs.existsSync(path.join(dir, 'veri', 'ayarlar.json.tmp')), false);
+    } finally { await app.stop(); }
+  }
+});
+
+test('bozuk geçmiş satırı ve geçersiz istekler sunucuyu düşürmez', async (t) => {
+  const dir = tmpDir();
+  fs.mkdirSync(path.join(dir, 'veri', 'gecmis'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'veri', 'gecmis', 'aaaaaaaaaa.jsonl'), '{"type":"ikili_user","text":"ilk","ts":1}\nbozuk satır {{{\n\n{"type":"ikili_user","text":"ikinci","ts":2}\n');
+  const app = await startApp({ dir, store: { sessions: [{ sid: 'aaaaaaaaaa', account: 'a1', cwd: dir, lastUsed: Date.now() }], active: 'aaaaaaaaaa' } });
+  t.after(app.stop);
+  const hist = await app.get('/api/history?sid=aaaaaaaaaa');
+  assert.ok(Array.isArray(hist), 'geçmiş: ' + JSON.stringify(hist).slice(0, 200));
+  assert.equal(hist.filter((e) => e.type === 'ikili_user').length, 2);
+  // Beklenmedik gövdeler: hiçbiri sunucuyu düşürmemeli.
+  for (const [p, body] of [
+    ['/api/send', { sid: 'aaaaaaaaaa', text: { a: 1 }, files: 'x' }], ['/api/send', { sid: null }], ['/api/new', { account: 'a1', cwd: 5 }], ['/api/new', {}],
+    ['/api/settings', { zoom: 'büyük', theme: 7, lang: [], idleMinutes: -3 }], ['/api/session/update', { sid: 'aaaaaaaaaa', title: { x: 1 }, pinned: 'evet' }],
+    ['/api/perm', { sid: 'aaaaaaaaaa', id: 'yok', answer: null }], ['/api/model', { sid: 'aaaaaaaaaa', model: '../../x' }], ['/api/effort', { sid: 'aaaaaaaaaa', effort: 9 }],
+    ['/api/mode', { sid: 'aaaaaaaaaa', mode: 'yok' }], ['/api/resume', { sid: 'aaaaaaaaaa', id: '../../etc' }], ['/api/rewind', { sid: 'aaaaaaaaaa' }], ['/api/open', { url: 'file:///C:/Windows/System32/calc.exe' }],
+    ['/api/open', { reveal: 5 }], ['/api/git/revert', { sid: 'aaaaaaaaaa', file: '..\\..\\x' }], ['/api/worktree/remove', { root: 5, dir: null }], ['/api/account/rename', { account: 'a1', label: 9 }],
+    ['/api/account/remove', { account: 'yok' }], ['/api/prompts', { prompts: 'x' }], ['/api/project/defaults', { cwd: 5 }], ['/api/mcp/add', { sid: 'aaaaaaaaaa', name: '../x', kind: 'http', target: 'ftp://x' }],
+    ['/api/cc/rule', { sid: 'aaaaaaaaaa', account: 'a1', scope: 'yok', list: 'allow', rule: 'x', op: 'add' }], ['/api/term/start', { sid: 'yok' }], ['/api/close', { sid: 'yok' }], ['/api/fork', { sid: 'yok' }],
+  ]) {
+    const r = await fetch(app.base + p, { method: 'POST', headers: { ...app.headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    assert.ok(r.status < 500, `${p} ${JSON.stringify(body)} → ${r.status}`);
+  }
+  const bad = await fetch(app.base + '/api/send', { method: 'POST', headers: { ...app.headers, 'Content-Type': 'application/json' }, body: '{bozuk json' });
+  assert.ok(bad.status < 500, 'bozuk JSON gövdesi → ' + bad.status);
+  for (const p of ['/..%2f..%2fpackage.json', '/%2e%2e/%2e%2e/package.json', '/api/file?sid=aaaaaaaaaa&path=C:%5CWindows%5Cwin.ini', '/api/history?sid=../../x', '/api/diff?sid=aaaaaaaaaa&file=..%5C..%5Cx', '/api/ls?dir=%00']) {
+    const r = await fetch(app.base + p, { headers: app.headers });
+    assert.ok(r.status < 500, `${p} → ${r.status}`);
+    const text = await r.text();
+    assert.ok(!text.includes('"name": "tandem"') && !/\[fonts\]|for 16-bit app support/i.test(text), p + ' klasör dışındaki dosyayı verdi');
+  }
+  const init = await app.get('/api/init');
+  assert.ok(init.accounts, 'sunucu yanıt vermiyor');
+  // Geçersiz değerler kayda geçmemiş olmalı.
+  assert.equal(init.settings.zoom, 100); assert.equal(init.settings.theme, 'dark'); assert.equal(init.settings.lang, null); assert.equal(init.settings.idleMinutes, 15);
+  const kept = init.sessions.find((x) => x.sid === 'aaaaaaaaaa');
+  assert.ok(kept && (kept.title == null || typeof kept.title === 'string') && (kept.pinned == null || typeof kept.pinned === 'boolean'), 'oturum kaydı kirlendi: ' + JSON.stringify(kept));
+  assert.equal(init.accounts.a1.label, 'Hesap 1');
+  assert.ok(Array.isArray(init.prompts) && init.sessions.length === 1, 'kayıtlı istemler ya da oturum listesi kirlendi');
+  assert.equal(fs.existsSync(path.join(dir, 'veri', 'hata.log')), false, 'beklenmeyen hata günlüğe düştü: ' + (fs.existsSync(path.join(dir, 'veri', 'hata.log')) ? fs.readFileSync(path.join(dir, 'veri', 'hata.log'), 'utf8').slice(0, 600) : ''));
 });

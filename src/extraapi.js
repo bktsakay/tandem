@@ -3,9 +3,9 @@
 // hesap başına claude.ai penceresi ve güncelleme denetimi. (server.js'i küçük tutmak için ayrı dosyada.)
 const fs = require('fs');
 const path = require('path');
-const { spawn, execFile } = require('child_process');
+const { execFile } = require('child_process');
 const project = require('./project');
-const { findBrowser } = require('./shell');
+const { findBrowser, launch } = require('./shell');
 
 // claude.ai sayfaları (hesap başına ayrı tarayıcı penceresinde açılır).
 const WEB_PAGES = { chat: 'https://claude.ai/new', home: 'https://claude.ai/', usage: 'https://claude.ai/settings/usage', billing: 'https://claude.ai/settings/billing', account: 'https://claude.ai/settings/account' };
@@ -138,8 +138,7 @@ module.exports = function createExtraApi(ctx) {
       // Sohbet: claude.ai'ın kendisi, adres çubuğu olmayan ayrı bir uygulama penceresinde (Code penceresinden bağımsız).
       if (body.page === 'chat' && !test && await focusChatWindow(profile)) return { ok: true, focused: true };
       const args = body.page === 'chat' ? [...common, `--app=${url}`, '--window-size=1180,880'] : [...common, '--new-window', url];
-      spawn(browser, [...(test ? test.slice(1) : []), ...args], { detached: true, stdio: 'ignore' }).unref();
-      return { ok: true };
+      return launch(browser, [...(test ? test.slice(1) : []), ...args]) ? { ok: true } : { ok: false, error: 'Açılamadı.' };
     }
     if (p === '/api/account/chat-browser') { // sohbet bu hesap için kendi tarayıcıda mı açılsın
       const acc = ctx.store().accounts.find((a) => a.id === body.id);

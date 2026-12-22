@@ -18,12 +18,22 @@ const project = require('./project');
 const terminal = require('./terminal');
 const createSettingsApi = require('./settingsapi');
 const { createUsage } = require('./usage');
-const { pickFolderNative, openers, listDir, findBrowser } = require('./shell');
+const { pickFolderNative, openers, listDir, findBrowser, launch } = require('./shell');
 const createExtraApi = require('./extraapi');
 
 const HOME = os.homedir();
 const ROOT = path.join(__dirname, '..');
 const DATA_DIR = process.env.CLAUDE_IKILI_DATA || path.join(HOME, '.claude-ikili');
+// Beklenmeyen bir hata açık oturumların hepsini düşürmesin: günlüğe (hata.log) yazılır, sunucu çalışmayı sürdürür.
+function logCrash(kind, e) {
+  try {
+    const file = path.join(DATA_DIR, 'hata.log');
+    try { if (fs.statSync(file).size > 512 * 1024) fs.renameSync(file, file + '.eski'); } catch { /* henüz yok */ }
+    fs.appendFileSync(file, `${new Date().toISOString()} ${kind}: ${(e && e.stack) || e}\n`);
+  } catch { /* günlük yazılamadı */ }
+}
+process.on('uncaughtException', (e) => logCrash('uncaughtException', e));
+process.on('unhandledRejection', (e) => logCrash('unhandledRejection', e));
 const HIST_DIR = path.join(DATA_DIR, 'gecmis');
 const TMP_DIR = path.join(os.tmpdir(), 'claude-ikili');
 const STORE_FILE = path.join(DATA_DIR, 'ayarlar.json');
@@ -63,18 +73,25 @@ let authPty = null;      // { proc, account }
 // sessions: soldaki oturum listesi; her biri bir hesap + bir klasör + (varsa) süren sohbetin kimliği.
 let store = { accounts: DEFAULT_ACCOUNTS, sessions: [], active: null, recents: [], settings: { lang: 'tr', notify: false } };
 function loadStore() {
-  let raw = {};
-  try { raw = JSON.parse(fs.readFileSync(STORE_FILE, 'utf8')); } catch { /* ilk açılış */ }
+  let raw = null;
+  let text = null;
+  try { text = fs.readFileSync(STORE_FILE, 'utf8'); } catch { /* ilk açılış */ }
+  if (text != null) { try { raw = JSON.parse(text); } catch { raw = null; } }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    // Dosya var ama okunamıyor: üzerine yazmadan önce bir kopyası saklanır (oturum listesi elle kurtarılabilsin).
+    if (text != null && text.trim()) { try { fs.writeFileSync(path.join(DATA_DIR, 'ayarlar.bozuk.json'), text); } catch { /* geç */ } }
+    raw = {};
+  }
   const accounts = (Array.isArray(raw.accounts) ? raw.accounts : []).filter((a) => a && /^a\d{1,3}$/.test(a.id) && typeof a.label === 'string');
   store.accounts = accounts.length ? accounts : DEFAULT_ACCOUNTS.map((a) => ({ ...a }));
   buildAccounts();
   store.sessions = (Array.isArray(raw.sessions) ? raw.sessions : []).filter((x) => x && ACCOUNTS[x.account] && typeof x.cwd === 'string' && /^[a-f0-9]{10}$/.test(x.sid));
-  store.active = raw.active || null;
-  store.recents = Array.isArray(raw.recents) ? raw.recents : [];
+  store.active = typeof raw.active === 'string' ? raw.active : null;
+  store.recents = (Array.isArray(raw.recents) ? raw.recents : []).filter((d) => typeof d === 'string');
   // Klasör varsayılanları (model, efor, izin kipi) ve kayıtlı istemler.
-  store.projects = raw.projects && typeof raw.projects === 'object' ? raw.projects : {};
+  store.projects = raw.projects && typeof raw.projects === 'object' && !Array.isArray(raw.projects) ? raw.projects : {};
   store.prompts = (Array.isArray(raw.prompts) ? raw.prompts : []).filter((x) => x && typeof x.name === 'string' && typeof x.text === 'string').slice(0, 100);
-  const rs = raw.settings || {};
+  const rs = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
   store.settings = {
     lang: rs.lang === 'en' || rs.lang === 'tr' ? rs.lang : null, notify: !!rs.notify, // null: henüz seçilmedi, arayüz sistem diline göre karar verir account: ACCOUNTS[rs.account] ? rs.account : null,
     sendKey: rs.sendKey === 'ctrlEnter' ? 'ctrlEnter' : 'enter', zoom: [90, 100, 110, 125].includes(rs.zoom) ? rs.zoom : 100, confirmClose: rs.confirmClose !== false,
@@ -84,7 +101,8 @@ function loadStore() {
   };
 }
 function saveStore() {
-  try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(STORE_FILE, JSON.stringify(store, null, 2)); }
+  // Önce geçici dosyaya yazılır, sonra yerine taşınır: yazma yarıda kesilirse (elektrik, çökme) eski dosya bozulmaz.
+  try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(STORE_FILE + '.tmp', JSON.stringify(store, null, 2)); fs.renameSync(STORE_FILE + '.tmp', STORE_FILE); }
   catch (e) { console.error('ayarlar yazılamadı', e.message); }
 }
 const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
@@ -315,7 +333,7 @@ function readBody(req, limit) {
     req.on('error', reject);
   });
 }
-const openWithShell = (target) => spawn('explorer.exe', [target], { detached: true, stdio: 'ignore' }).unref();
+const openWithShell = (target) => launch('explorer.exe', [target]);
 
 async function api(p, body) {
   const sid = typeof body.sid === 'string' ? body.sid : '';
@@ -474,8 +492,7 @@ async function api(p, body) {
       const meta = findSession(sid);
       const app = openers().find((o) => o.id === body.app);
       if (!meta || !app || !isDir(meta.cwd)) return { ok: false, error: 'Açılamadı.' };
-      try { spawn(app.exe, app.args(meta.cwd), { detached: true, stdio: 'ignore', cwd: meta.cwd }).unref(); } catch (e) { return { ok: false, error: e.message }; }
-      return { ok: true };
+      return launch(app.exe, app.args(meta.cwd), { cwd: meta.cwd }) ? { ok: true } : { ok: false, error: 'Açılamadı.' };
     }
     case '/api/resume': { // eski bir sohbete dön
       const meta = findSession(sid);
@@ -495,7 +512,7 @@ async function api(p, body) {
     case '/api/remove': { if (inTmp(body.file)) { try { fs.unlinkSync(path.resolve(body.file)); } catch { /* geç */ } } return { ok: true }; }
     case '/api/open': {
       if (typeof body.url === 'string' && /^https?:\/\/[^\s"]+$/i.test(body.url)) openWithShell(body.url);
-      else if (typeof body.reveal === 'string' && fs.existsSync(body.reveal)) spawn('explorer.exe', ['/select,' + path.resolve(body.reveal)], { detached: true, stdio: 'ignore' }).unref();
+      else if (typeof body.reveal === 'string' && fs.existsSync(body.reveal)) launch('explorer.exe', ['/select,' + path.resolve(body.reveal)]);
       else if (typeof body.dir === 'string' && isDir(body.dir)) openWithShell(path.resolve(body.dir));
       else if (typeof body.file === 'string') { // yalnız oturumun talimat dosyası (CLAUDE.md) varsayılan düzenleyicide açılır
         const mt = findSession(sid);
@@ -676,7 +693,7 @@ function openBrowserWindow(url) {
     '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-background-timer-throttling',
   ];
   if (DEBUG_PORT) args.push(`--remote-debugging-port=${DEBUG_PORT}`);
-  spawn(browser, args, { detached: true, stdio: 'ignore' }).unref();
+  if (!launch(browser, args)) openWithShell(url);
 }
 
 function shutdown() {

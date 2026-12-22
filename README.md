@@ -181,7 +181,19 @@ npm test
 ```
 
 The tests start the server without a window against a fake `claude` and cover a message-and-permission turn, account
-separation, settings persistence, earlier conversations, worktrees and more.
+separation, settings persistence, earlier conversations, worktrees, malformed requests, a damaged settings file and more.
+
+```powershell
+npm run test:ui
+```
+
+The interface sweep opens the real window (it stays on screen for a few minutes and closes itself) and drives every
+feature against the same fake `claude`: permissions, the queue, review notes, settings, split view, stopping and crashing
+turns, hostile content, a narrow window, both languages, and text contrast in both themes. Any uncaught error on the page
+fails the case that caused it. Set `TANDEM_UI_SHOTS` to a folder to keep a screenshot of every case.
+
+If the server ever hits an unexpected error it keeps running and writes the details to `hata.log` in the data folder
+(`~/.claude-ikili`).
 
 | Where | What |
 |---|---|

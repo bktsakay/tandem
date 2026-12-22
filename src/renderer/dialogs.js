@@ -26,7 +26,7 @@ function openLogin(aid) {
     });
   }
   login.term.reset();
-  requestAnimationFrame(async () => {
+  soon(async () => {
     try { login.fit.fit(); } catch { /* geç */ }
     const r = await ikili.login(aid, login.term.cols, login.term.rows);
     if (!r.ok) { toast(r.error); closeLogin(); return; }

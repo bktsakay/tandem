@@ -9,7 +9,7 @@
   --line-2: #3b3b3b;
   --text: #ececec;
   --muted: #a6a6a6;
-  --faint: #6d6d6d;
+  --faint: #7e7e7e;
   --a1: #d97757;
   --a2: #5b9fe6;
   --blue: #257ddf;
@@ -34,7 +34,7 @@
 /* Açık tema: Ayarlar > Genel > Tema. Renkler yalnız bu değişkenlerden gelir. */
 :root[data-theme="light"] {
   --side: #f0eee6; --bg: #faf9f5; --surface: #ffffff; --surface-2: #e6e3da; --hover: #e7e4db; --active: #dcd9ce;
-  --line: #e4e1d7; --line-2: #cfccc1; --line-3: #cfccc1; --text: #1f1e1d; --muted: #5c5a55; --faint: #8e8b83;
+  --line: #e4e1d7; --line-2: #cfccc1; --line-3: #cfccc1; --text: #1f1e1d; --muted: #5c5a55; --faint: #77746c;
   --a2: #2f6fde; --blue: #2f6fde; --link: #1f5fbf; --ok: #1a7f37; --danger: #c4352b;
   --pop: #ffffff; --card: #ffffff; --code: #f1efe8; --bubble: #e9e6dc;
   --btn: #1f1e1d; --btn-hover: #000; --btn-text: #ffffff; --shine: #1f1e1d;
@@ -575,6 +575,7 @@ body.resizing * { cursor: col-resize !important; }
 .palrow .adot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .pallabel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pallabel small { color: var(--faint); margin-left: 10px; font-size: 12.5px; font-weight: 450; }
+.palrow.on .pallabel small { color: var(--muted); }
 .palrow kbd, .keyrow kbd { flex: none; font: 11.5px var(--ui); color: var(--muted); border: 1px solid var(--line-2); border-radius: 5px; padding: 2px 7px; }
 .palempty { padding: 18px; text-align: center; color: var(--faint); }
 .dialog.keysdlg { width: min(680px, 100%); height: auto; max-height: 100%; }

@@ -108,6 +108,8 @@ class Chat {
     if (this.proc) return { ok: true };
     const cmd = claudeCommand();
     if (!cmd) return { ok: false, error: 'claude komutu bulunamadı. Önce Claude Code\'u kur: https://claude.com/claude-code' };
+    // Klasör silinmiş ya da taşınmışsa süreç başlatılamaz; anlaşılır bir hata dön.
+    try { if (!fs.statSync(this.cwd).isDirectory()) throw new Error('klasör değil'); } catch { return { ok: false, error: 'Klasör bulunamadı: ' + this.cwd }; }
     const args = [...cmd.pre, '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
       '--include-partial-messages', '--permission-prompt-tool', 'stdio'];
     if (this.light) args.push('--safe-mode', '--strict-mcp-config', '--no-session-persistence');
@@ -134,8 +136,7 @@ class Chat {
     p.stderr.setEncoding('utf8');
     p.stderr.on('data', (d) => { this.stderr = (this.stderr + d).slice(-4000); });
     p.stdin.on('error', () => { /* süreç kapanırken */ });
-    p.on('error', (e) => { this.stderr += '\n' + e.message; });
-    p.on('exit', (code) => {
+    const onExit = (code) => {
       if (this.proc !== p) return;
       const pendingMsg = this.lastSent;
       this.proc = null; this.busy = false;
@@ -146,15 +147,18 @@ class Chat {
         for (const w of this.waiting.values()) w.reject(new Error('yeniden başlatılıyor'));
         this.waiting.clear();
         this.on('note', 'Önceki sohbet bulunamadı; yeni bir sohbet başlatıldı.');
-        if (this.start().ok && pendingMsg) { this.write(pendingMsg); this.busy = true; this.emitState(); }
-        return;
+        // Yeniden başlatılamazsa aşağıya düşer: arayüz "çalışıyor" durumunda takılı kalmasın.
+        if (this.start().ok) { if (pendingMsg) { this.write(pendingMsg); this.busy = true; } this.emitState(); return; }
       }
       for (const w of this.waiting.values()) w.reject(new Error('Claude kapandı'));
       this.waiting.clear();
       this.rc = { state: 'off', url: '', detail: '' };
       this.on('exit', { code, stderr: this.stderr.trim().slice(-600) });
       this.emitState();
-    });
+    };
+    p.on('exit', onExit);
+    // Süreç hiç başlayamadıysa (pid yok) 'exit' olayı gelmez: kapanmış say, yoksa oturum sonsuza dek çalışıyor görünür.
+    p.on('error', (e) => { this.stderr += '\n' + e.message; if (p.pid === undefined) onExit(-1); });
     this.request({ subtype: 'initialize', hooks: null }).then((r) => {
       if (Array.isArray(r.commands)) this.commands = r.commands.map((c) => ({ name: c.name, desc: String(c.description || '').slice(0, 160), hint: c.argumentHint || '' }));
       if (Array.isArray(r.models)) this.models = r.models.map((m) => ({ value: m.value, name: m.displayName, desc: m.description, efforts: m.supportsEffort ? (m.supportedEffortLevels || []) : [] }));

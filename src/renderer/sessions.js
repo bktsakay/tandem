@@ -163,8 +163,8 @@ async function ensureOpen(s) {
   if (s.opened || !A.auth[s.account] || !A.auth[s.account].loggedIn) return;
   s.opened = true;
   const res = await ikili.openSession(s.sid);
-  if (res.ok) { s.st = res.state; syncComposer(s); if (s.sid === A.activeSid) renderCtx(); refreshProject(s); }
-  else { s.opened = false; s.view.note(res.error, true); }
+  if (res.ok) { s.openError = null; s.st = res.state; syncComposer(s); if (s.sid === A.activeSid) renderCtx(); refreshProject(s); }
+  else { s.opened = false; if (s.openError !== res.error) { s.openError = res.error; s.view.note(res.error, true); } } // aynı hata her geçişte yinelenmesin
 }
 
 async function refreshGit(s) {

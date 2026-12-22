@@ -43,6 +43,19 @@ const T = (s, ...args) => {
   // İngilizce çoğul: "3 file(s)" -> "3 files", "1 file(s)" -> "1 file", "2 search(es)" -> "2 searches".
   return en && text.includes('(') ? text.replace(/\b(\d[\d.,]*) ([A-Za-z-]+)\((e?s)\)/g, (m, n, w, suf) => `${n} ${w}${n === '1' ? '' : suf}`) : text;
 };
+// Bir sonraki çizimde çalıştırır; pencere başka pencerelerin arkasındaysa çizim karesi hiç gelmeyebilir,
+// o zaman kısa bir süre sonra yine de çalışır (terminal ve giriş penceresi açılışı buna takılmasın).
+const soon = (fn) => { let done = false; const go = () => { if (!done) { done = true; fn(); } }; requestAnimationFrame(go); setTimeout(go, 250); };
+// Sunucudan gelen ileti (çoğunlukla hata): tam karşılığı yoksa bilinen bir önekle başlıyor mu diye bakılır
+// ("Klasör bulunamadı: C:\\x" gibi); o zaman yalnız önek çevrilir.
+let tePrefixes = null;
+const TE = (msg) => {
+  if (typeof msg !== 'string' || A.settings.lang !== 'en' || typeof EN === 'undefined') return msg;
+  if (EN[msg]) return EN[msg];
+  if (!tePrefixes) tePrefixes = Object.keys(EN).filter((k) => /(: | \()$/.test(k)).sort((a, b) => b.length - a.length);
+  const pre = tePrefixes.find((k) => msg.startsWith(k));
+  return pre ? EN[pre] + msg.slice(pre.length) : msg;
+};
 // Yüzde yazımı dile göre: Türkçede "%12", İngilizcede "12%".
 const pct = (n) => (A.settings.lang === 'en' ? `${n}%` : `%${n}`);
 // Sayfadaki sabit metinleri (index.html) çevirir.

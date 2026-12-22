@@ -180,7 +180,7 @@ async function main() {
     s.view.setTyping(false);
     if (code) s.view.note(T('Claude beklenmedik biçimde kapandı (kod {0}).', code) + (stderr ? ' ' + stderr.split('\n').pop() : '') + ' ' + T('Yeni iletide yeniden başlar.'), true);
   });
-  ikili.on('note', ({ id, text }) => { const s = A.sess.get(id); if (s) s.view.note(text); });
+  ikili.on('note', ({ id, text }) => { const s = A.sess.get(id); if (s) s.view.note(TE(text)); });
   // Boşta kaldığı için süreci kapatılan oturum: bir sonraki açılışta ya da iletide kaldığı yerden sürer.
   ikili.on('idle-stop', ({ id }) => { const s = A.sess.get(id); if (s) { s.opened = false; s.st = { ...s.st, running: false, busy: false }; syncComposer(s); } });
   ikili.on('raise', () => { const h = window.chrome && window.chrome.webview; if (h) h.postMessage('show'); else window.focus(); });

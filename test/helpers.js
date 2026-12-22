@@ -55,7 +55,7 @@ async function startApp(opts = {}) {
     try { ws.close(); } catch { /* geç */ }
     if (proc.exitCode === null) { proc.kill(); await new Promise((r) => proc.on('exit', r)); }
   };
-  return { dir, data, state, base, get, post, events, waitFor, stop, clearEvents: () => { events.length = 0; } };
+  return { dir, data, state, base, headers, get, post, events, waitFor, stop, clearEvents: () => { events.length = 0; } };
 }
 
 // Sahte bir Claude Code sohbet kaydı yazar; kaydın kimliğini döndürür.

@@ -23,6 +23,7 @@ const sid = (args.includes('--resume') ? args[args.indexOf('--resume') + 1] : nu
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const pending = new Map();
 let n = 0;
+let stopped = false; // 'interrupt' gelince true olur; bekleyen tur bunu görüp biter
 const resumed = args.includes('--resume') ? args[args.indexOf('--resume') + 1] : null;
 
 async function streamText(text) {
@@ -35,12 +36,31 @@ function ask(tool, input, extra = {}) {
 }
 
 async function turn(msg) {
+  stopped = false;
   const blocks = msg.message.content;
   const text = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
   const images = blocks.filter((b) => b.type === 'image').length;
   out({ type: 'system', subtype: 'init', session_id: sid, model: 'claude-opus-5-5', permissionMode: 'default', cwd: process.cwd() });
   out({ type: 'system', subtype: 'status', status: 'requesting', session_id: sid });
   await wait(150);
+  if (/bekle/.test(text)) { // durdurulana dek (en çok 20 sn) çalışır
+    await streamText('Uzun bir işe başlıyorum.');
+    for (let i = 0; i < 200 && !stopped; i++) await wait(100);
+    if (stopped) { out({ type: 'result', subtype: 'error_during_execution', is_error: true, duration_ms: 900, num_turns: 1 }); return; }
+    out({ type: 'result', subtype: 'success', is_error: false, result: 'ok', duration_ms: 20000, num_turns: 1 });
+    return;
+  }
+  if (/çök/.test(text)) { // tur ortasında süreç ölür
+    await streamText('Birazdan kapanacağım.');
+    process.stderr.write('sahte hata: süreç çöktü\n');
+    process.exit(3);
+  }
+  if (/biçim/.test(text)) { // çizici sınaması: HTML, uzun satır, tablo, iç içe liste
+    const long = 'x'.repeat(400);
+    await streamText('# Başlık <b>kalın değil</b>\n\n<img src=x onerror="window.__xss=1"> <script>window.__xss=1</script>\n\n[tıkla](javascript:window.__xss=1) ve [güvenli](https://example.com/a?b=1&c=2)\n\n' + long + '\n\n| Sütun bir | Sütun iki | ' + long.slice(0, 120) + ' |\n|---|---|---|\n| a | b | c |\n\n```html\n<div onclick="window.__xss=1">' + long + '</div>\n```\n\n- bir\n  - iç bir\n    - iç iç\n- iki\n\n> alıntı **kalın** `kod` ~~üstü çizili~~ *eğik*\n\n1. ilk\n2. ikinci\n\n---\n\nSon satır & < > " \' işaretleri.');
+    out({ type: 'result', subtype: 'success', is_error: false, result: 'ok', duration_ms: 900, num_turns: 1 });
+    return;
+  }
   if (/hata/.test(text)) {
     out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'Failed to authenticate. Run `claude auth login`.' }] }, parent_tool_use_id: null, session_id: sid, error: 'authentication_failed', is_api_error_message: true });
     out({ type: 'result', subtype: 'success', is_error: true, result: 'Failed to authenticate', duration_ms: 200, num_turns: 1 });
@@ -116,6 +136,7 @@ process.stdin.on('data', (d) => {
     if (m.type === 'control_request') {
       const st = m.request.subtype;
       let response = {};
+      if (st === 'interrupt') stopped = true;
       if (st === 'initialize') response = { commands: [{ name: 'compact', description: 'Sohbeti özetleyip bağlamı boşalt' }, { name: 'context', description: 'Bağlam kullanımını göster' }, { name: 'code-review', description: 'Değişiklikleri gözden geçir' }], models: [{ value: 'default', displayName: 'Varsayılan (Opus 5.5)', description: '', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] }, { value: 'fable', displayName: 'Fable', description: '', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high'] }], current_permission_mode: 'default' };
       if (st === 'get_usage') response = { subscription_type: 'max', rate_limits_available: true, rate_limits: { five_hour: { utilization: 37, resets_at: new Date(Date.now() + 2.4 * 3600e3).toISOString() }, seven_day: { utilization: 82, resets_at: new Date(Date.now() + 3.2 * 86400e3).toISOString() }, seven_day_opus: null, seven_day_sonnet: { utilization: 12, resets_at: new Date(Date.now() + 3.2 * 86400e3).toISOString() }, extra_usage: { is_enabled: false } } };
       if (st === 'get_context_usage') response = { percentage: 12, totalTokens: 118320, maxTokens: 1000000, model: 'claude-opus-5-5', isAutoCompactEnabled: true, categories: [{ name: 'System prompt', tokens: 1964 }, { name: 'System tools', tokens: 11396 }, { name: 'System tools (deferred)', tokens: 15994 }, { name: 'MCP tools', tokens: 8200 }, { name: 'Memory files', tokens: 2893 }, { name: 'Skills', tokens: 2067 }, { name: 'Messages', tokens: 58800 }, { name: 'Autocompact buffer', tokens: 33000 }, { name: 'Free space', tokens: 881680 }], memoryFiles: [{ path: 'C:/proje/CLAUDE.md', type: 'Project', tokens: 2100 }, { path: 'C:/Users/x/.claude/CLAUDE.md', type: 'User', tokens: 793 }], mcpTools: [{ name: 'create_issue', serverName: 'github', tokens: 5200 }, { name: 'list_prs', serverName: 'github', tokens: 3000 }], agents: [], skills: { skillFrontmatter: [{ name: 'code-review', source: 'project', tokens: 1200 }, { name: 'upscale', source: 'project', tokens: 867 }] }, messageBreakdown: { userMessageTokens: 4200, assistantMessageTokens: 21000, toolCallTokens: 9600, toolResultTokens: 24000, attachmentTokens: 0 } };
