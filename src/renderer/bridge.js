@@ -1,0 +1,58 @@
+'use strict';
+// Arayüz ile yerel sunucu arasındaki köprü (fetch + tek WebSocket).
+(() => {
+  const get = (url) => fetch(url, { cache: 'no-store' }).then((r) => r.json());
+  const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
+    .then((r) => r.json())
+    .catch((e) => ({ ok: false, error: 'Sunucuya ulaşılamadı: ' + e.message }));
+  const handlers = {};
+  const emit = (k, v) => (handlers[k] || []).forEach((fn) => fn(v));
+  let ws = null;
+
+  function connect() {
+    ws = new WebSocket(`ws://${location.host}/ws`);
+    ws.onmessage = (ev) => { const m = JSON.parse(ev.data); emit(m.t, m); };
+    ws.onclose = (ev) => emit('lost', { replaced: ev.code === 4000 });
+  }
+  const sendWs = (obj) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); };
+
+  window.ikili = {
+    init: () => get('/api/init'),
+    connect,
+    // t: hello | ev | state | perm | permdone | exit | reset-account | auth-out | auth-exit | lost
+    on: (t, fn) => { (handlers[t] = handlers[t] || []).push(fn); },
+
+    newSession: (account, cwd) => post('/api/new', { account, cwd }),
+    openSession: (sid) => post('/api/open-session', { sid }),
+    close: (sid) => post('/api/close', { sid }),
+    setActive: (sid) => post('/api/active', { sid }),
+    reset: (sid, cwd) => post('/api/reset', { sid, cwd }),
+    history: (sid) => get('/api/history?sid=' + encodeURIComponent(sid)),
+
+    send: (sid, text, files) => post('/api/send', { sid, text, files }),
+    answer: (sid, requestId, answer) => post('/api/perm', { sid, request_id: requestId, answer }),
+    interrupt: (sid) => post('/api/interrupt', { sid }),
+    setMode: (sid, mode) => post('/api/mode', { sid, mode }),
+    setModel: (sid, model) => post('/api/model', { sid, model }),
+    remoteControl: (sid, enabled) => post('/api/rc', { sid, enabled }),
+
+    authStatus: (account) => get('/api/auth/status?account=' + encodeURIComponent(account)),
+    login: (account, cols, rows) => post('/api/auth/login', { account, cols, rows }),
+    loginCancel: () => post('/api/auth/cancel', {}),
+    logout: (account) => post('/api/auth/logout', { account }),
+    authWrite: (d) => sendWs({ t: 'auth-in', d }),
+    authResize: (c, r) => sendWs({ t: 'auth-rs', c, r }),
+
+    ls: (dir) => get('/api/ls?dir=' + encodeURIComponent(dir || '')),
+    recents: () => get('/api/recents'),
+    openFolder: (dir) => post('/api/open', { dir }),
+    openExternal: (url) => post('/api/open', { url }),
+    reveal: (file) => post('/api/open', { reveal: file }),
+    git: (sid) => get('/api/git?sid=' + encodeURIComponent(sid)),
+
+    saveImage: (bytes) => fetch('/api/image', { method: 'POST', body: bytes }).then((r) => r.json()),
+    saveFile: (name, bytes) => fetch('/api/file?name=' + encodeURIComponent(name), { method: 'POST', body: bytes }).then((r) => r.json()),
+    removeFile: (file) => post('/api/remove', { file }),
+    tmpUrl: (file) => '/api/tmp?f=' + encodeURIComponent(file),
+  };
+})();

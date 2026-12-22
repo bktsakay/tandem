@@ -1,0 +1,14 @@
+{
+  "name": "Claude İkili",
+  "short_name": "Claude İkili",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay"],
+  "theme_color": "#191919",
+  "background_color": "#191919",
+  "icons": [
+    { "src": "/icon.png", "sizes": "256x256", "type": "image/png", "purpose": "any" }
+  ]
+}

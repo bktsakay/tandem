@@ -1,0 +1,537 @@
+'use strict';
+// Claude İkili — yerel sunucu.
+// Resmi `claude` CLI'ını hesap başına ayrı ayar klasörüyle, sohbet kipinde
+// çalıştırır ve arayüzü yalnız bu bilgisayara (127.0.0.1) açık, belirteçle
+// korunan bir sayfadan sunar. Giriş/çıkış CLI'ın kendi `claude auth` komutuyla
+// yapılır; bu uygulama hiçbir kimlik bilgisi okumaz, yazmaz ya da kopyalamaz.
+
+const http = require('http');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+const { spawn, execFile } = require('child_process');
+const pty = require('@lydell/node-pty');
+const { WebSocketServer } = require('ws');
+const { Chat, claudeCommand, buildEnv, runOnce } = require('./claude');
+
+const HOME = os.homedir();
+const ROOT = path.join(__dirname, '..');
+const DATA_DIR = process.env.CLAUDE_IKILI_DATA || path.join(HOME, '.claude-ikili');
+const HIST_DIR = path.join(DATA_DIR, 'gecmis');
+const TMP_DIR = path.join(os.tmpdir(), 'claude-ikili');
+const STORE_FILE = path.join(DATA_DIR, 'ayarlar.json');
+const LOCK_FILE = path.join(DATA_DIR, 'kilit.json');
+const MAX_RECENTS = 10;
+const FIXED_PORT = 47615;
+const MAX_UPLOAD = 40 * 1024 * 1024;
+const MAX_RESULT_TEXT = 12000;
+const argv = process.argv.slice(2);
+const NO_WINDOW = argv.includes('--pencere-yok'); // test için
+const DEBUG_PORT = (argv.find((a) => a.startsWith('--debug-port=')) || '').split('=')[1];
+
+// configDir null ise CLAUDE_CONFIG_DIR hiç verilmez; CLI kendi varsayılanını
+// (~/.claude ve ~/.claude.json) kullanır.
+const ACCOUNTS = {
+  a1: { label: 'Hesap 1', configDir: null, shownDir: path.join(HOME, '.claude') },
+  a2: { label: 'Hesap 2', configDir: path.join(HOME, '.claude-hesap2'), shownDir: path.join(HOME, '.claude-hesap2') },
+};
+
+const TOKEN = crypto.randomBytes(24).toString('hex');
+let PORT = 0;
+let client = null; // tek pencere
+let idleTimer = null;
+const chats = new Map(); // sid -> Chat
+let authPty = null;      // { proc, account }
+
+// ---------- ayarlar ----------
+// sessions: soldaki oturum listesi; her biri bir hesap + bir klasör + (varsa) süren sohbetin kimliği.
+let store = { sessions: [], active: null, recents: [] };
+function loadStore() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(STORE_FILE, 'utf8'));
+    store = {
+      sessions: (Array.isArray(raw.sessions) ? raw.sessions : []).filter((x) => x && ACCOUNTS[x.account] && typeof x.cwd === 'string' && /^[a-f0-9]{10}$/.test(x.sid)),
+      active: raw.active || null,
+      recents: Array.isArray(raw.recents) ? raw.recents : [],
+    };
+  } catch { /* ilk açılış */ }
+}
+function saveStore() {
+  try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(STORE_FILE, JSON.stringify(store, null, 2)); }
+  catch (e) { console.error('ayarlar yazılamadı', e.message); }
+}
+const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
+const findSession = (sid) => store.sessions.find((x) => x.sid === sid);
+function pushRecent(dir) {
+  store.recents = [dir, ...store.recents.filter((d) => d.toLowerCase() !== dir.toLowerCase())].slice(0, MAX_RECENTS);
+}
+
+function push(msg) {
+  if (client && client.readyState === 1) client.send(JSON.stringify(msg));
+}
+
+// ---------- sohbet geçmişi (sayfa yenilenince ve yeniden açılışta gösterilir) ----------
+const histFile = (sid) => path.join(HIST_DIR, sid + '.jsonl');
+function logHist(sid, entry) {
+  try { fs.mkdirSync(HIST_DIR, { recursive: true }); fs.appendFileSync(histFile(sid), JSON.stringify(entry) + '\n'); } catch { /* geç */ }
+}
+function readHist(sid) {
+  try {
+    const lines = fs.readFileSync(histFile(sid), 'utf8').split('\n').filter(Boolean).slice(-3000);
+    return lines.map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+  } catch { return []; }
+}
+const clearHist = (sid) => { try { fs.unlinkSync(histFile(sid)); } catch { /* yok */ } };
+
+// Araç sonuçlarını arayüz ve geçmiş için kısalt (görseller yer tutucuya döner).
+function slimToolResults(m) {
+  if (m.type !== 'user' || !m.message || !Array.isArray(m.message.content)) return m;
+  const cut = (s) => (s.length > MAX_RESULT_TEXT ? s.slice(0, MAX_RESULT_TEXT) + `\n… (${s.length - MAX_RESULT_TEXT} karakter daha)` : s);
+  const content = m.message.content.map((b) => {
+    if (b.type !== 'tool_result') return b.type === 'image' ? { type: 'text', text: '[görsel]' } : b;
+    let c = b.content;
+    if (typeof c === 'string') c = cut(c);
+    else if (Array.isArray(c)) c = cut(c.map((x) => (x.type === 'text' ? x.text : `[${x.type}]`)).join('\n'));
+    else c = '';
+    return { type: 'tool_result', tool_use_id: b.tool_use_id, is_error: !!b.is_error, content: c };
+  });
+  return { type: 'user', parent_tool_use_id: m.parent_tool_use_id || null, message: { role: 'user', content } };
+}
+
+function getChat(sid) {
+  let chat = chats.get(sid);
+  if (chat) return chat;
+  const meta = findSession(sid);
+  if (!meta) return null;
+  chat = new Chat({
+    sid, account: ACCOUNTS[meta.account], cwd: meta.cwd, resumeId: meta.claudeId || null,
+    on: (ev, data) => {
+      if (ev === 'msg') {
+        let m = data;
+        if (m.type === 'user') {
+          if (!Array.isArray(m.message && m.message.content) || !m.message.content.some((b) => b.type === 'tool_result')) return; // kendi iletimizin yankısı
+          m = slimToolResults(m);
+        }
+        if (m.type === 'system' && m.subtype === 'init') m = { type: 'system', subtype: 'init', model: m.model, permissionMode: m.permissionMode, session_id: m.session_id };
+        if (m.type === 'result') m = { type: 'result', subtype: m.subtype, is_error: !!m.is_error, result: typeof m.result === 'string' ? m.result.slice(0, 2000) : '', duration_ms: m.duration_ms, num_turns: m.num_turns, usage: m.usage ? { input_tokens: m.usage.input_tokens, output_tokens: m.usage.output_tokens, cache_read_input_tokens: m.usage.cache_read_input_tokens, cache_creation_input_tokens: m.usage.cache_creation_input_tokens } : null };
+        const keep = (m.type === 'assistant' || m.type === 'user' || m.type === 'result' || (m.type === 'system' && m.subtype === 'compact_boundary'));
+        if (keep) logHist(sid, m);
+        push({ t: 'ev', id: sid, m });
+      } else if (ev === 'state') {
+        const mt = findSession(sid);
+        if (mt && data.claudeId && mt.claudeId !== data.claudeId) { mt.claudeId = data.claudeId; saveStore(); }
+        push({ t: 'state', id: sid, s: data });
+      } else if (ev === 'perm') push({ t: 'perm', id: sid, p: data });
+      else if (ev === 'permdone') push({ t: 'permdone', id: sid, request_id: data.request_id });
+      else if (ev === 'exit') push({ t: 'exit', id: sid, code: data.code, stderr: data.stderr });
+      else if (ev === 'note') push({ t: 'note', id: sid, text: data });
+    },
+  });
+  chats.set(sid, chat);
+  return chat;
+}
+function dropChat(sid) {
+  const c = chats.get(sid);
+  if (c) { c.stop(); chats.delete(sid); }
+}
+function stopAccountChats(accountId) {
+  for (const s of store.sessions) if (s.account === accountId) dropChat(s.sid);
+  push({ t: 'reset-account', account: accountId });
+}
+
+function newSession(body) {
+  if (!ACCOUNTS[body.account]) return { ok: false, error: 'Bilinmeyen hesap.' };
+  if (typeof body.cwd !== 'string' || !isDir(body.cwd)) return { ok: false, error: 'Klasör bulunamadı: ' + body.cwd };
+  if (store.sessions.length >= 24) return { ok: false, error: 'En çok 24 oturum açılabilir.' };
+  const meta = { sid: crypto.randomBytes(5).toString('hex'), account: body.account, cwd: path.resolve(body.cwd), claudeId: null };
+  store.sessions.push(meta);
+  store.active = meta.sid;
+  pushRecent(meta.cwd);
+  saveStore();
+  return { ok: true, session: meta };
+}
+
+// ---------- giriş / çıkış (CLI'ın kendi akışı) ----------
+async function authStatus(accountId) {
+  const acc = ACCOUNTS[accountId];
+  if (!acc) return { loggedIn: false };
+  const r = await runOnce(acc, ['auth', 'status']);
+  try {
+    const j = JSON.parse(r.out.slice(r.out.indexOf('{'), r.out.lastIndexOf('}') + 1));
+    return { loggedIn: !!j.loggedIn, method: j.authMethod || '', email: j.email || '', org: j.orgName || '', plan: j.subscriptionType || '' };
+  } catch { return { loggedIn: false, error: r.error || 'Durum okunamadı' }; }
+}
+function killAuth() {
+  const a = authPty;
+  authPty = null;
+  if (a) { try { a.proc.kill(); } catch { /* geç */ } }
+}
+function startLogin(accountId, cols, rows) {
+  const acc = ACCOUNTS[accountId];
+  const cmd = claudeCommand();
+  if (!acc) return { ok: false, error: 'Bilinmeyen hesap.' };
+  if (!cmd) return { ok: false, error: 'claude komutu bulunamadı.' };
+  killAuth();
+  if (acc.configDir) { try { fs.mkdirSync(acc.configDir, { recursive: true }); } catch { /* geç */ } }
+  let proc;
+  try {
+    proc = pty.spawn(cmd.file, [...cmd.pre, 'auth', 'login'], {
+      name: 'xterm-256color', cols: Math.min(200, Math.max(40, cols | 0 || 80)), rows: Math.min(60, Math.max(8, rows | 0 || 16)),
+      cwd: HOME, env: { ...buildEnv(acc), TERM: 'xterm-256color' },
+    });
+  } catch (e) { return { ok: false, error: 'Başlatılamadı: ' + e.message }; }
+  const me = { proc, account: accountId };
+  authPty = me;
+  proc.onData((d) => { if (authPty === me) push({ t: 'auth-out', d }); });
+  proc.onExit(({ exitCode }) => {
+    if (authPty !== me) return;
+    authPty = null;
+    stopAccountChats(accountId); // çalışan sohbetler yeni girişi görsün
+    push({ t: 'auth-exit', account: accountId, code: exitCode });
+  });
+  return { ok: true };
+}
+
+// ---------- git özeti (sağ panel: dal ve değişiklik sayısı) ----------
+function gitInfo(cwd) {
+  const run = (args) => new Promise((resolve) => {
+    execFile('git', ['-C', cwd, ...args], { timeout: 4000, windowsHide: true }, (err, out) => resolve(err ? null : String(out).trim()));
+  });
+  return run(['rev-parse', '--abbrev-ref', 'HEAD']).then(async (branch) => {
+    if (!branch) return {};
+    const stat = (await run(['diff', '--shortstat', 'HEAD'])) || '';
+    return {
+      branch,
+      added: Number((/(\d+) insertion/.exec(stat) || [])[1] || 0),
+      removed: Number((/(\d+) deletion/.exec(stat) || [])[1] || 0),
+    };
+  });
+}
+
+// ---------- geçici dosyalar ----------
+function cleanTmp() {
+  try {
+    fs.mkdirSync(TMP_DIR, { recursive: true });
+    const limit = Date.now() - 7 * 24 * 3600 * 1000;
+    for (const f of fs.readdirSync(TMP_DIR)) {
+      const full = path.join(TMP_DIR, f);
+      try { if (fs.statSync(full).mtimeMs < limit) fs.unlinkSync(full); } catch { /* geç */ }
+    }
+  } catch { /* geç */ }
+}
+let fileSeq = 0;
+function tmpName(prefix, ext) {
+  fs.mkdirSync(TMP_DIR, { recursive: true });
+  const d = new Date();
+  const p2 = (n) => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
+  return path.join(TMP_DIR, `${prefix}-${stamp}-${++fileSeq}${ext}`);
+}
+const isPng = (b) => b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+const inTmp = (file) => typeof file === 'string' && path.dirname(path.resolve(file)).toLowerCase() === path.resolve(TMP_DIR).toLowerCase();
+
+// ---------- klasör listesi (klasör seçme penceresi için) ----------
+function listDir(dir) {
+  if (!dir) {
+    const drives = [];
+    for (let c = 65; c <= 90; c++) { const d = String.fromCharCode(c) + ':\\'; if (fs.existsSync(d)) drives.push(d); }
+    return { dir: '', parent: null, dirs: drives.map((d) => ({ name: d, path: d })) };
+  }
+  const full = path.resolve(dir);
+  if (!isDir(full)) return { error: 'Klasör bulunamadı: ' + dir };
+  const parent = path.dirname(full) === full ? '' : path.dirname(full);
+  let entries = [];
+  try { entries = fs.readdirSync(full, { withFileTypes: true }); }
+  catch { return { dir: full, parent, dirs: [], denied: true }; }
+  const skip = /^(\$.*|system volume information)$/i;
+  const dirs = entries
+    .filter((e) => { try { return e.isDirectory() && !skip.test(e.name); } catch { return false; } })
+    .map((e) => ({ name: e.name, path: path.join(full, e.name) }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'tr', { sensitivity: 'base' }));
+  return { dir: full, parent, dirs };
+}
+
+// ---------- HTTP ----------
+const JS = 'text/javascript; charset=utf-8';
+const CSS = 'text/css; charset=utf-8';
+const STATIC = {
+  '/': ['src/renderer/index.html', 'text/html; charset=utf-8'],
+  '/app.js': ['src/renderer/app.js', JS],
+  '/chat.js': ['src/renderer/chat.js', JS],
+  '/md.js': ['src/renderer/md.js', JS],
+  '/bridge.js': ['src/renderer/bridge.js', JS],
+  '/style.css': ['src/renderer/style.css', CSS],
+  '/chat.css': ['src/renderer/chat.css', CSS],
+  '/icon.svg': ['build/icon.svg', 'image/svg+xml'],
+  '/icon.png': ['build/icon.png', 'image/png'],
+  '/manifest.webmanifest': ['src/renderer/manifest.webmanifest', 'application/manifest+json'],
+  '/vendor/xterm.css': ['node_modules/@xterm/xterm/css/xterm.css', CSS],
+  '/vendor/xterm.js': ['node_modules/@xterm/xterm/lib/xterm.js', JS],
+  '/vendor/addon-fit.js': ['node_modules/@xterm/addon-fit/lib/addon-fit.js', JS],
+};
+const cookieOf = (req) => (/(?:^|;\s*)ikili=([a-f0-9]+)/.exec(req.headers.cookie || '') || [])[1] || '';
+const safeEq = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+// Yalnız bu sunucunun kendi sayfası konuşabilir: Host ve Origin denetimi + belirteç çerezi.
+function authorized(req) {
+  if (req.headers.host !== `127.0.0.1:${PORT}`) return false;
+  const origin = req.headers.origin;
+  if (origin && origin !== `http://127.0.0.1:${PORT}`) return false;
+  return safeEq(cookieOf(req), TOKEN);
+}
+function json(res, code, body) {
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(body));
+}
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    const chunks = []; let size = 0;
+    req.on('data', (c) => { size += c.length; if (size > limit) { reject(new Error('çok büyük')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+const openWithShell = (target) => spawn('explorer.exe', [target], { detached: true, stdio: 'ignore' }).unref();
+
+async function api(p, body) {
+  const sid = typeof body.sid === 'string' ? body.sid : '';
+  switch (p) {
+    case '/api/new': return newSession(body);
+    case '/api/close': {
+      dropChat(sid);
+      clearHist(sid);
+      store.sessions = store.sessions.filter((x) => x.sid !== sid);
+      if (store.active === sid) store.active = null;
+      saveStore();
+      return { ok: true };
+    }
+    case '/api/active': { if (findSession(sid)) { store.active = sid; saveStore(); } return { ok: true }; }
+    case '/api/send': {
+      const chat = getChat(sid);
+      if (!chat) return { ok: false, error: 'Oturum bulunamadı.' };
+      const text = typeof body.text === 'string' ? body.text : '';
+      const files = (Array.isArray(body.files) ? body.files : []).filter(inTmp).map((f) => path.resolve(f));
+      const res = chat.send(text, files);
+      if (res.ok) logHist(sid, { type: 'ikili_user', text, files });
+      return res;
+    }
+    case '/api/perm': {
+      const chat = chats.get(sid);
+      if (!chat) return { ok: false, error: 'Oturum çalışmıyor.' };
+      return chat.answerPerm(String(body.request_id), body.answer || {});
+    }
+    case '/api/interrupt': { const c = chats.get(sid); return c ? c.interrupt() : { ok: true }; }
+    case '/api/mode': { const c = getChat(sid); if (!c) return { ok: false }; const st = c.start(); return st.ok ? c.setMode(String(body.mode)) : st; }
+    case '/api/model': { const c = getChat(sid); if (!c) return { ok: false }; const st = c.start(); return st.ok ? c.setModel(String(body.model)) : st; }
+    case '/api/rc': { const c = getChat(sid); return c ? c.setRemoteControl(!!body.enabled) : { ok: false, error: 'Oturum bulunamadı.' }; }
+    case '/api/open-session': { // oturumu hazırla (CLI'ı başlat) ve durumunu döndür
+      const c = getChat(sid);
+      if (!c) return { ok: false, error: 'Oturum bulunamadı.' };
+      const st = c.start();
+      return st.ok ? { ok: true, state: c.state() } : st;
+    }
+    case '/api/reset': { // yeni sohbet; body.cwd verilirse klasör de değişir
+      const meta = findSession(sid);
+      if (!meta) return { ok: false, error: 'Oturum bulunamadı.' };
+      if (body.cwd) {
+        if (typeof body.cwd !== 'string' || !isDir(body.cwd)) return { ok: false, error: 'Klasör bulunamadı: ' + body.cwd };
+        meta.cwd = path.resolve(body.cwd);
+        pushRecent(meta.cwd);
+      }
+      dropChat(sid);
+      clearHist(sid);
+      meta.claudeId = null;
+      saveStore();
+      return { ok: true, session: meta };
+    }
+    case '/api/forget': { store.recents = store.recents.filter((d) => d !== body.dir); saveStore(); return store.recents.filter(isDir); }
+    case '/api/remove': { if (inTmp(body.file)) { try { fs.unlinkSync(path.resolve(body.file)); } catch { /* geç */ } } return { ok: true }; }
+    case '/api/open': {
+      if (typeof body.url === 'string' && /^https?:\/\/[^\s"]+$/i.test(body.url)) openWithShell(body.url);
+      else if (typeof body.reveal === 'string' && fs.existsSync(body.reveal)) spawn('explorer.exe', ['/select,' + path.resolve(body.reveal)], { detached: true, stdio: 'ignore' }).unref();
+      else if (typeof body.dir === 'string' && isDir(body.dir)) openWithShell(path.resolve(body.dir));
+      return { ok: true };
+    }
+    case '/api/auth/login': return startLogin(String(body.account), body.cols, body.rows);
+    case '/api/auth/cancel': { killAuth(); return { ok: true }; }
+    case '/api/auth/logout': {
+      const acc = ACCOUNTS[body.account];
+      if (!acc) return { ok: false, error: 'Bilinmeyen hesap.' };
+      const r = await runOnce(acc, ['auth', 'logout']);
+      stopAccountChats(String(body.account));
+      return { ok: r.code === 0, error: r.code === 0 ? undefined : (r.out.trim().slice(-300) || 'Çıkış yapılamadı') };
+    }
+    default: return null;
+  }
+}
+
+async function handle(req, res) {
+  const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
+  if (req.headers.host !== `127.0.0.1:${PORT}`) { res.writeHead(403); res.end(); return; }
+
+  // İlk açılış: adresle gelen belirteç çereze çevrilir, adresten silinir.
+  if (url.pathname === '/' && url.searchParams.has('t')) {
+    if (!safeEq(url.searchParams.get('t') || '', TOKEN)) { res.writeHead(403); res.end('Yetkisiz'); return; }
+    res.writeHead(302, { 'Set-Cookie': `ikili=${TOKEN}; HttpOnly; SameSite=Strict; Path=/`, Location: '/' });
+    res.end(); return;
+  }
+  if (!authorized(req)) { res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Yetkisiz. Uygulamayı kısayolundan aç.'); return; }
+
+  const p = url.pathname;
+  if (req.method === 'GET' && STATIC[p]) {
+    const [rel, type] = STATIC[p];
+    fs.readFile(path.join(ROOT, rel), (err, data) => {
+      if (err) { res.writeHead(404); res.end(); return; }
+      res.writeHead(200, {
+        'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' ws://127.0.0.1:${PORT}; frame-ancestors 'none'`,
+      });
+      res.end(data);
+    });
+    return;
+  }
+
+  try {
+    if (req.method === 'GET') {
+      if (p === '/api/init') {
+        return json(res, 200, {
+          accounts: Object.fromEntries(Object.entries(ACCOUNTS).map(([id, a]) => [id, { label: a.label, configDir: a.shownDir }])),
+          sessions: store.sessions,
+          active: store.active,
+          recents: store.recents.filter(isDir),
+          claudeFound: !!claudeCommand(),
+          home: HOME,
+        });
+      }
+      if (p === '/api/ls') return json(res, 200, listDir(url.searchParams.get('dir') || ''));
+      if (p === '/api/recents') return json(res, 200, store.recents.filter(isDir));
+      if (p === '/api/history') return json(res, 200, findSession(url.searchParams.get('sid') || '') ? readHist(url.searchParams.get('sid')) : []);
+      if (p === '/api/git') { const mt = findSession(url.searchParams.get('sid') || ''); return json(res, 200, mt ? await gitInfo(mt.cwd) : {}); }
+      if (p === '/api/auth/status') return json(res, 200, await authStatus(url.searchParams.get('account') || ''));
+      if (p === '/api/tmp') { // gönderilmiş görsellerin önizlemesi (yalnız kendi geçici klasörümüz)
+        const f = url.searchParams.get('f') || '';
+        if (!inTmp(f) || !/\.png$/i.test(f)) { res.writeHead(404); res.end(); return; }
+        return fs.readFile(path.resolve(f), (err, data) => {
+          if (err) { res.writeHead(404); res.end(); return; }
+          res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=3600' }); res.end(data);
+        });
+      }
+      res.writeHead(404); res.end(); return;
+    }
+    if (req.method !== 'POST') { res.writeHead(405); res.end(); return; }
+
+    if (p === '/api/image' || p === '/api/file') {
+      const buf = await readBody(req, MAX_UPLOAD);
+      if (p === '/api/image') {
+        if (!isPng(buf)) return json(res, 400, { ok: false, error: 'PNG değil' });
+        const file = tmpName('gorsel', '.png');
+        fs.writeFileSync(file, buf);
+        return json(res, 200, { ok: true, path: file });
+      }
+      const ext = (/\.[a-z0-9]{1,8}$/i.exec(url.searchParams.get('name') || '') || [''])[0].toLowerCase();
+      const file = tmpName('dosya', ext === '.png' ? '.bin' : ext);
+      fs.writeFileSync(file, buf);
+      return json(res, 200, { ok: true, path: file });
+    }
+
+    const body = JSON.parse((await readBody(req, 256 * 1024)).toString('utf8') || '{}');
+    const out = await api(p, body);
+    if (out === null) { res.writeHead(404); res.end(); return; }
+    json(res, 200, out);
+  } catch (e) {
+    json(res, 400, { ok: false, error: e && e.message ? e.message : String(e) });
+  }
+}
+
+// ---------- pencere (Edge / Chrome uygulama kipi) ----------
+function findBrowser() {
+  const pf = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA].filter(Boolean);
+  const rels = ['Microsoft\\Edge\\Application\\msedge.exe', 'Google\\Chrome\\Application\\chrome.exe'];
+  for (const rel of rels) for (const base of pf) {
+    const full = path.join(base, rel);
+    if (fs.existsSync(full)) return full;
+  }
+  return null;
+}
+function openWindow() {
+  const url = `http://127.0.0.1:${PORT}/?t=${TOKEN}`;
+  if (NO_WINDOW) { console.log('ADRES ' + url); return; }
+  const browser = findBrowser();
+  if (!browser) { openWithShell(url); return; } // son çare: varsayılan tarayıcı
+  const args = [
+    `--app=${url}`,
+    `--user-data-dir=${path.join(DATA_DIR, 'pencere-profili')}`,
+    '--no-first-run', '--no-default-browser-check', '--window-size=1280,860',
+    // Bu pencere yalnız arayüzü gösterir: tarayıcı hesabıyla oturum açmasın, eşitlemesin.
+    '--disable-sync', '--disable-features=msImplicitSignin,msEdgeSyncConfirmation,Translate',
+    // Pencere arkada kalınca sohbet akışı donmasın.
+    '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-background-timer-throttling',
+  ];
+  if (DEBUG_PORT) args.push(`--remote-debugging-port=${DEBUG_PORT}`);
+  spawn(browser, args, { detached: true, stdio: 'ignore' }).unref();
+}
+
+function shutdown() {
+  killAuth();
+  for (const sid of [...chats.keys()]) dropChat(sid);
+  try { const l = JSON.parse(fs.readFileSync(LOCK_FILE, 'utf8')); if (l.pid === process.pid) fs.unlinkSync(LOCK_FILE); } catch { /* geç */ }
+  setTimeout(() => process.exit(0), 500);
+}
+// Pencere kapanınca (yeniden yükleme için kısa bir pay bırakarak) her şey kapanır.
+function armIdle(ms) {
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => { if (!client) shutdown(); }, ms);
+}
+
+async function alreadyRunning() {
+  try {
+    const l = JSON.parse(fs.readFileSync(LOCK_FILE, 'utf8'));
+    const r = await fetch(`http://127.0.0.1:${l.port}/api/ping`, { signal: AbortSignal.timeout(1200) });
+    return r.status === 204;
+  } catch { return false; }
+}
+
+async function main() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  if (await alreadyRunning()) process.exit(0); // pencere zaten açık
+  loadStore();
+  cleanTmp();
+
+  const server = http.createServer((req, res) => {
+    if (req.url === '/api/ping' && req.headers.host === `127.0.0.1:${PORT}`) { res.writeHead(204); res.end(); return; }
+    handle(req, res).catch(() => { try { res.writeHead(500); res.end(); } catch { /* geç */ } });
+  });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
+  server.on('upgrade', (req, socket, head) => {
+    if (req.url !== '/ws' || !authorized(req) || !req.headers.origin) { socket.destroy(); return; }
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      if (client && client.readyState === 1) { try { client.close(4000, 'yerine yenisi'); } catch { /* geç */ } }
+      client = ws; clearTimeout(idleTimer);
+      ws.send(JSON.stringify({ t: 'hello', states: Object.fromEntries([...chats].map(([sid, c]) => [sid, c.state()])) }));
+      ws.on('message', (raw) => { // yalnız giriş penceresinin klavyesi
+        let m; try { m = JSON.parse(raw.toString()); } catch { return; }
+        if (!authPty) return;
+        try {
+          if (m.t === 'auth-in' && typeof m.d === 'string') authPty.proc.write(m.d);
+          else if (m.t === 'auth-rs' && m.c > 1 && m.r > 1) authPty.proc.resize(Math.min(200, m.c | 0), Math.min(60, m.r | 0));
+        } catch { /* kapanıyor */ }
+      });
+      ws.on('close', () => { if (client === ws) { client = null; armIdle(6000); } });
+    });
+  });
+
+  const ready = () => {
+    PORT = server.address().port;
+    fs.writeFileSync(LOCK_FILE, JSON.stringify({ port: PORT, pid: process.pid }));
+    openWindow();
+    armIdle(90000); // pencere hiç bağlanmazsa
+  };
+  // Sabit kapı: adres değişmesin (uygulama olarak yüklenirse pencere ayarları korunur).
+  // Kapı doluysa rastgele bir kapıya düşülür.
+  server.once('error', () => server.listen(0, '127.0.0.1', ready));
+  server.listen(FIXED_PORT, '127.0.0.1', ready);
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+}
+
+main();
