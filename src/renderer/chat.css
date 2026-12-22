@@ -95,3 +95,16 @@ details.think summary { cursor: pointer; user-select: none; }
 .qopt:hover { border-color: var(--faint); }
 .qopt[aria-pressed="true"] { border-color: #ececec; box-shadow: inset 0 0 0 1px #ececec; }
 .qopt b { font-weight: 600; } .qopt small { color: var(--muted); font-size: 12.5px; }
+
+/* art arda gelen araçlar tek satırda toplanır */
+.tgroup { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.tg-head { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 10px; text-align: left; font-size: 13px; color: var(--muted); }
+.tg-head:hover { background: #ffffff08; color: var(--text); }
+.tg-head .tgsum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tgroup.open > .tg-head .chev { transform: rotate(90deg); }
+.tg-body { border-top: 1px solid var(--line); padding: 6px; display: grid; gap: 5px; }
+.tg-body .tool + .tool { margin-top: 0; }
+.tgroup.single { border: 0; border-radius: 0; overflow: visible; }
+.tgroup.single > .tg-head { display: none; }
+.tgroup.single > .tg-body { border: 0; padding: 0; display: block; }
+.msg.user .uimg { font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }

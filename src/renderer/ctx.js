@@ -1,0 +1,146 @@
+'use strict';
+/* global A, $, el, btn, T, toast, icon, baseName, locale, ikili, createChatView */
+// Sağ panel: ortam, çıktılar, değişiklikler, arka plan görevleri; bir göreve ya da dosyaya tıklanınca ayrıntısı.
+
+function crow(iconName, label, opts = {}) {
+  const row = opts.onClick ? btn('crow', null, opts.onClick, opts.title) : el('div', 'crow');
+  const lbl = el('span', 'lbl');
+  if (label instanceof Node) lbl.append(label); else lbl.textContent = label;
+  if (opts.sub) lbl.append(el('span', '', ' · ' + opts.sub));
+  row.append(opts.dot ? el('span', 'tdot ' + opts.dot) : icon(iconName), lbl);
+  if (opts.right) row.append(opts.right instanceof Node ? opts.right : el('span', 'right', opts.right));
+  return row;
+}
+
+function renderCtx() {
+  if (A.detail) return; // ayrıntı görünümü açık
+  const body = $('#ctxBody');
+  body.textContent = '';
+  $('#ctxTitle').textContent = '';
+  const s = A.sess.get(A.activeSid);
+  if (!s) { body.append(el('div', 'ctx-none', T('Bir oturum seçince ortamı burada görünür.'))); return; }
+  const acc = A.accounts[s.account];
+  const a = A.auth[s.account] || {};
+  const sec = (title, right) => {
+    const c = el('section', 'sec');
+    const h = el('h2', '', title);
+    if (right) h.append(el('small', '', right));
+    c.append(h); body.append(c);
+    return c;
+  };
+  const num = (n) => Math.round(n / 1000).toLocaleString(locale());
+
+  // --- Ortam ---
+  const c1 = sec(T('Ortam'));
+  c1.append(crow('monitor', T('Yerel')));
+  c1.append(crow('folder', baseName(s.cwd), { sub: s.cwd, onClick: () => ikili.openFolder(s.cwd), title: T('Klasörü Dosya Gezgini\'nde aç') }));
+  if (s.git.branch) c1.append(crow('branch', s.git.branch));
+  c1.append(crow('user', acc.label, { sub: a.loggedIn ? (a.email || T('giriş yapıldı')) : T('giriş yapılmadı') }));
+  if (s.ctxUse) c1.append(crow('gauge', T('Bağlam'), { right: `%${s.ctxUse.percentage} · ${num(s.ctxUse.total)} / ${num(s.ctxUse.max)} B` }));
+  const rc = s.st.rc || { state: 'off' };
+  const on = rc.state === 'on';
+  const sw = btn('switch', null, async () => {
+    s.rcBusy = true; renderCtx();
+    const r = await ikili.remoteControl(s.sid, !on);
+    s.rcBusy = false;
+    if (!r.ok) toast(r.error || T('Remote Control açılamadı'));
+    renderCtx();
+  }, on ? T('Remote Control\'ü kapat') : T('Remote Control\'ü aç'));
+  sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', String(on)); sw.setAttribute('aria-label', 'Remote Control');
+  sw.disabled = s.rcBusy;
+  c1.append(crow('remote', 'Remote Control', { right: sw }));
+  if (s.rcBusy) c1.append(el('div', 'cnote', T('Bağlanıyor…')));
+  if (on && rc.url) {
+    c1.append(el('div', 'cnote mono', rc.url));
+    const links = el('div', 'clinks');
+    links.append(
+      btn('ghost', T('Kopyala'), () => navigator.clipboard.writeText(rc.url).then(() => toast(T('Bağlantı kopyalandı.')))),
+      btn('ghost', T('Tarayıcıda aç'), () => ikili.openExternal(rc.url)),
+    );
+    c1.append(links);
+  } else if (on) c1.append(el('div', 'cnote', T('Açık: claude.ai/code ya da telefondaki Claude uygulamasından sürdürebilirsin.')));
+  if (rc.state === 'failed' && rc.detail) c1.append(el('div', 'cnote bad', rc.detail));
+
+  // --- Çıktılar: bu sohbette yazılan / düzenlenen dosyalar; tıklayınca farkı açılır ---
+  if (s.files.length) {
+    const c2 = sec(T('Çıktılar'));
+    const show = s.showAllFiles ? s.files : s.files.slice(0, 5);
+    for (const f of show) c2.append(crow('code', baseName(f), { onClick: () => openDiff(f), title: f + '\n' + T('Değişiklikleri göster') }));
+    if (s.files.length > 5 && !s.showAllFiles) c2.append(btn('more-link', T('Daha fazla göster'), () => { s.showAllFiles = true; renderCtx(); }));
+  }
+
+  // --- Değişiklikler (git) ---
+  if (s.git.branch && (s.git.added || s.git.removed)) {
+    const c3 = sec(T('Değişiklikler'));
+    const d = el('span', 'diff');
+    d.append(el('span', 'plus-n', '+' + s.git.added.toLocaleString(locale())), el('span', 'minus-n', '−' + s.git.removed.toLocaleString(locale())));
+    c3.append(crow('branch', d));
+  }
+
+  // --- Arka plan görevleri: alt ajanlar ---
+  if (s.tasks.size) {
+    const tasks = [...s.tasks.values()];
+    const running = tasks.filter((t) => t.status === 'run');
+    const c4 = sec(T('Arka plan görevleri'), running.length ? T('{0} çalışıyor', running.length) : '');
+    const order = [...running, ...tasks.filter((t) => t.status !== 'run').reverse()].slice(0, s.showAllTasks ? 200 : 6);
+    for (const t of order) {
+      c4.append(crow('task', t.title, {
+        dot: t.status, onClick: () => openTask(t.id), title: T('Görevin ayrıntısını aç'),
+        right: t.status === 'run' ? T('çalışıyor') : (t.status === 'bad' ? el('span', 'right fail', T('başarısız')) : T('bitti')),
+      }));
+    }
+    if (tasks.length > 6 && !s.showAllTasks) c4.append(btn('more-link', T('Tümünü göster ({0})', tasks.length), () => { s.showAllTasks = true; renderCtx(); }));
+  }
+}
+
+// ---------- ayrıntı görünümü (görev yazışması ya da dosya farkı) ----------
+function showDetail(title) {
+  $('#ctxBody').hidden = true;
+  const box = $('#ctxTask');
+  box.textContent = ''; box.hidden = false; box.className = 'ctx-task';
+  $('#ctxBack').hidden = false;
+  $('#ctxTitle').textContent = title;
+  return box;
+}
+function openTask(id) {
+  const s = A.sess.get(A.activeSid);
+  const t = s && s.tasks.get(id);
+  if (!t) return;
+  const box = showDetail(t.title);
+  box.classList.add('chat');
+  const view = createChatView(box, { answer: () => {}, emptyTitle: () => T('Henüz çıktı yok'), emptyText: () => T('Görev çalıştıkça adımları burada görünür.') });
+  A.detail = { task: id, view };
+  for (const m of t.events) view.handle({ ...m, parent_tool_use_id: null }, true);
+  view.scrollDown(true);
+}
+async function openDiff(file) {
+  const s = A.sess.get(A.activeSid);
+  if (!s) return;
+  const box = showDetail(baseName(file));
+  A.detail = { file };
+  const bar = el('div', 'dbar');
+  bar.append(el('span', 'dpathtxt', file), btn('ghost', T('Klasörde göster'), () => ikili.reveal(file)));
+  box.append(bar);
+  const out = el('div', 'difftext');
+  out.textContent = T('Yükleniyor…');
+  box.append(out);
+  const r = await ikili.diff(s.sid, file);
+  if (!A.detail || A.detail.file !== file) return;
+  out.textContent = '';
+  if (!r.ok) { out.append(el('div', 'dnote bad', r.error || T('Fark alınamadı.'))); return; }
+  if (r.kind === 'file') out.append(el('div', 'dnote', T('Git\'te karşılaştırılacak sürüm yok; dosyanın tamamı gösteriliyor.')));
+  for (const line of r.text.split('\n')) {
+    if (r.kind === 'diff' && /^(diff --git|index |--- |\+\+\+ )/.test(line)) continue;
+    const cls = r.kind === 'file' ? 'ctx' : (line.startsWith('@@') ? 'hunk' : (line.startsWith('+') ? 'add' : (line.startsWith('-') ? 'del' : 'ctx')));
+    out.append(el('div', 'dl ' + cls, line || ' '));
+  }
+  if (r.cut) out.append(el('div', 'dnote', T('Çok uzun; yalnız başı gösteriliyor.')));
+}
+function closeDetail(silent) {
+  if (!A.detail && $('#ctxTask').hidden) return;
+  A.detail = null;
+  $('#ctxTask').hidden = true; $('#ctxTask').textContent = '';
+  $('#ctxBody').hidden = false;
+  $('#ctxBack').hidden = true;
+  if (!silent) renderCtx();
+}

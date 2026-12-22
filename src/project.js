@@ -1,0 +1,169 @@
+'use strict';
+// Proje klasörüyle ilgili salt okunur yardımcılar: git özeti ve farkı, dosya
+// arama (@ ile anma) ve Claude Code'un o klasördeki eski sohbetleri.
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFile } = require('child_process');
+
+const HOME = os.homedir();
+const MAX_DIFF = 200 * 1024;
+const MAX_FILES = 6000;
+
+const git = (cwd, args, max = 1024 * 1024) => new Promise((resolve) => {
+  execFile('git', ['-C', cwd, ...args], { timeout: 6000, windowsHide: true, maxBuffer: max }, (err, out) => resolve(err ? null : String(out)));
+});
+
+// Dal adı ve değişen satır sayısı (sağ panel).
+async function gitInfo(cwd) {
+  const branch = ((await git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD'])) || '').trim();
+  if (!branch) return {};
+  const stat = (await git(cwd, ['diff', '--shortstat', 'HEAD'])) || '';
+  return {
+    branch,
+    added: Number((/(\d+) insertion/.exec(stat) || [])[1] || 0),
+    removed: Number((/(\d+) deletion/.exec(stat) || [])[1] || 0),
+  };
+}
+
+// Tek dosyanın farkı. Git yoksa ya da dosya izlenmiyorsa içeriğin tamamı "eklendi" sayılır.
+async function fileDiff(cwd, file) {
+  const full = path.resolve(cwd, file);
+  const rel = path.relative(cwd, full);
+  const inside = rel && !rel.startsWith('..') && !path.isAbsolute(rel);
+  if (inside) {
+    const d = await git(cwd, ['diff', 'HEAD', '--', rel], MAX_DIFF * 2);
+    if (d && d.trim()) return { ok: true, kind: 'diff', text: d.slice(0, MAX_DIFF), cut: d.length > MAX_DIFF };
+  }
+  try {
+    const st = fs.statSync(full);
+    if (!st.isFile()) return { ok: false, error: 'Dosya bulunamadı.' };
+    if (st.size > 2 * 1024 * 1024) return { ok: false, error: 'Dosya gösterilemeyecek kadar büyük.' };
+    const text = fs.readFileSync(full, 'utf8');
+    if (text.includes('\u0000')) return { ok: false, error: 'İkili dosya.' };
+    return { ok: true, kind: 'file', text: text.slice(0, MAX_DIFF), cut: text.length > MAX_DIFF };
+  } catch { return { ok: false, error: 'Dosya okunamadı (silinmiş olabilir).' }; }
+}
+
+// ---------- dosya arama (@) ----------
+const fileCache = new Map(); // cwd -> { at, files }
+const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.next', '.expo', '__pycache__', '.venv', 'venv', 'target', '.gradle', 'Library']);
+function walk(root) {
+  const out = [];
+  const stack = [''];
+  while (stack.length && out.length < MAX_FILES) {
+    const rel = stack.pop();
+    let entries;
+    try { entries = fs.readdirSync(path.join(root, rel), { withFileTypes: true }); } catch { continue; }
+    for (const e of entries) {
+      const r = rel ? rel + '/' + e.name : e.name;
+      if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name) && r.split('/').length <= 6) stack.push(r); }
+      else if (e.isFile()) { out.push(r); if (out.length >= MAX_FILES) break; }
+    }
+  }
+  return out;
+}
+async function listFiles(cwd) {
+  const hit = fileCache.get(cwd);
+  if (hit && Date.now() - hit.at < 20000) return hit.files;
+  let files;
+  const g = await git(cwd, ['ls-files', '-co', '--exclude-standard'], 8 * 1024 * 1024);
+  if (g !== null) files = g.split('\n').filter(Boolean).slice(0, MAX_FILES);
+  else files = walk(cwd);
+  fileCache.set(cwd, { at: Date.now(), files });
+  return files;
+}
+async function searchFiles(cwd, query) {
+  const q = String(query || '').toLowerCase().replace(/\\/g, '/');
+  const files = await listFiles(cwd);
+  const scored = [];
+  for (const f of files) {
+    const l = f.toLowerCase();
+    const base = l.slice(l.lastIndexOf('/') + 1);
+    let score;
+    if (!q) score = f.split('/').length; // boş sorguda sığ dosyalar önce
+    else if (base.startsWith(q)) score = 0;
+    else if (base.includes(q)) score = 1;
+    else if (l.includes(q)) score = 2;
+    else continue;
+    scored.push([score, f.length, f]);
+  }
+  scored.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  return scored.slice(0, 30).map((x) => x[2]);
+}
+
+// ---------- Claude Code'un eski sohbetleri ----------
+// CLI sohbetleri <ayar klasörü>/projects/<klasör yolu, harf-rakam dışı her şey "-">/<kimlik>.jsonl
+// dosyalarında tutar. Buradan yalnız okunur.
+const projectDir = (configDir, cwd) => path.join(configDir || path.join(HOME, '.claude'), 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'));
+
+function readChunk(file, start, length) {
+  const fd = fs.openSync(file, 'r');
+  try { const buf = Buffer.alloc(length); const n = fs.readSync(fd, buf, 0, length, start); return buf.slice(0, n).toString('utf8'); }
+  finally { fs.closeSync(fd); }
+}
+const userText = (o) => {
+  const c = o.message && o.message.content;
+  if (typeof c === 'string') return c;
+  if (!Array.isArray(c) || c.some((b) => b.type === 'tool_result')) return '';
+  return c.filter((b) => b.type === 'text' && !/^\s*</.test(b.text)).map((b) => b.text).join('\n');
+};
+
+function listConversations(configDir, cwd) {
+  const dir = projectDir(configDir, cwd);
+  let names;
+  try { names = fs.readdirSync(dir).filter((n) => /^[0-9a-f-]{36}\.jsonl$/i.test(n)); } catch { return []; }
+  const items = names.map((n) => { try { const st = fs.statSync(path.join(dir, n)); return { id: n.slice(0, -6), mtime: st.mtimeMs, size: st.size }; } catch { return null; } })
+    .filter(Boolean).sort((a, b) => b.mtime - a.mtime).slice(0, 40);
+  for (const it of items) {
+    const file = path.join(dir, it.id + '.jsonl');
+    let title = '';
+    try {
+      // Başlık: son yazılan istem (dosyanın sonunda) ya da ilk kullanıcı iletisi.
+      const tail = readChunk(file, Math.max(0, it.size - 48 * 1024), 48 * 1024);
+      const m = [...tail.matchAll(/"type":"last-prompt","lastPrompt":("(?:[^"\\]|\\.)*")/g)].pop();
+      if (m) title = JSON.parse(m[1]);
+      if (!title) {
+        for (const line of readChunk(file, 0, 256 * 1024).split('\n')) {
+          if (!line.includes('"type":"user"')) continue;
+          let o; try { o = JSON.parse(line); } catch { continue; }
+          if (o.isSidechain || o.isMeta) continue;
+          title = userText(o);
+          if (title) break;
+        }
+      }
+    } catch { /* başlıksız */ }
+    it.title = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 120) || '(başlıksız sohbet)';
+    delete it.size;
+  }
+  return items;
+}
+
+// Bir sohbet kaydını arayüzün geçmiş biçimine çevirir (sohbete geri dönünce gösterilir).
+function loadConversation(configDir, cwd, id, slimToolResults) {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const file = path.join(projectDir(configDir, cwd), id + '.jsonl');
+  let raw;
+  try { if (fs.statSync(file).size > 60 * 1024 * 1024) return []; raw = fs.readFileSync(file, 'utf8'); } catch { return null; }
+  const out = [];
+  for (const line of raw.split('\n')) {
+    if (!line || (!line.includes('"type":"user"') && !line.includes('"type":"assistant"'))) continue;
+    let o; try { o = JSON.parse(line); } catch { continue; }
+    if (o.isSidechain || o.isMeta || !o.message) continue;
+    if (o.type === 'user') {
+      const c = o.message.content;
+      if (Array.isArray(c) && c.some((b) => b.type === 'tool_result')) { out.push(slimToolResults({ type: 'user', message: o.message })); continue; }
+      const text = userText(o);
+      const images = Array.isArray(c) ? c.filter((b) => b.type === 'image').length : 0;
+      if (text || images) out.push({ type: 'ikili_user', text, files: [], images });
+    } else if (o.type === 'assistant' && Array.isArray(o.message.content)) {
+      const content = o.message.content.filter((b) => b.type === 'text' || b.type === 'tool_use' || b.type === 'thinking')
+        .map((b) => (b.type === 'thinking' ? { type: 'thinking', thinking: b.thinking || '' } : b));
+      if (content.length) out.push({ type: 'assistant', message: { role: 'assistant', content } });
+    }
+  }
+  return out.slice(-3000);
+}
+
+module.exports = { gitInfo, fileDiff, searchFiles, listConversations, loadConversation };

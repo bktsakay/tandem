@@ -30,7 +30,6 @@ body {
   display: grid; grid-template-columns: 288px minmax(0, 1fr) 330px; overflow: hidden;
   -webkit-font-smoothing: antialiased; user-select: none;
 }
-body[data-acc="a2"] { --acc: var(--a2); }
 body.no-side { grid-template-columns: 0 minmax(0, 1fr) 330px; }
 body.no-ctx { grid-template-columns: 288px minmax(0, 1fr) 0; }
 body.no-side.no-ctx { grid-template-columns: 0 minmax(0, 1fr) 0; }
@@ -88,7 +87,7 @@ svg.ic { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor
 .acct .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .acct .who b { font-weight: 600; }
 .acct .who span { color: var(--muted); font-size: 12.5px; }
-.acct svg { width: 13px; height: 13px; color: var(--muted); }
+.acct > svg.ic { width: 13px; height: 13px; color: var(--muted); }
 
 /* ---------- orta ---------- */
 #main { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
@@ -98,8 +97,7 @@ svg.ic { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor
 #titleName i { font-style: normal; color: var(--muted); font-weight: 400; }
 #titlePath { color: var(--faint); font: 12px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #panes { flex: 1; position: relative; min-height: 0; }
-.pane { position: absolute; inset: 0; display: flex; flex-direction: column; visibility: hidden; --acc: var(--a1); }
-.pane[data-acc="a2"] { --acc: var(--a2); }
+.pane { position: absolute; inset: 0; display: flex; flex-direction: column; visibility: hidden; }
 .pane.active { visibility: visible; }
 .stage { flex: 1; min-height: 0; position: relative; }
 .primary { height: 32px; padding: 0 14px; border-radius: 8px; background: #ececec; color: #191919; font-weight: 600; white-space: nowrap; }
@@ -261,3 +259,57 @@ button.crow:hover { background: var(--hover); }
 .meter .mreset { margin-top: 5px; color: var(--faint); font-size: 12.5px; }
 .usage-body .err { color: var(--danger); }
 .dialog.usage .dfoot > span { white-space: normal; }
+
+/* ---------- kullanım halkası ---------- */
+.ring { width: 18px; height: 18px; flex: none; }
+.ring svg { width: 18px; height: 18px; display: block; fill: none; stroke-width: 2.4; }
+.ring .rt { stroke: #3a3a3a; }
+.ring .rf { stroke: var(--blue); stroke-linecap: round; }
+.ring.warn .rf { stroke: #e0bd6c; } .ring.full .rf { stroke: var(--danger); }
+.accounts { max-height: 40vh; overflow-y: auto; }
+
+/* ---------- öneriler ("/" ve "@") ---------- */
+.suggest { position: fixed; z-index: 85; max-height: 300px; overflow-y: auto; padding: 5px; background: #2a2a2a; border: 1px solid #3f3f3f; border-radius: 10px; box-shadow: 0 14px 40px #000a; }
+.sitem { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 6px 10px; border-radius: 6px; text-align: left; font-size: 13.5px; white-space: nowrap; overflow: hidden; }
+.sitem svg { width: 14px; height: 14px; color: var(--muted); align-self: center; }
+.sitem b { font-weight: 600; flex: none; font-family: var(--mono); font-size: 12.5px; }
+.sitem span { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; }
+.sitem.on, .sitem:hover { background: #3a3a3a; }
+
+/* ---------- sınır kartı ---------- */
+.limitcard { border: 1px solid color-mix(in srgb, #e0bd6c 55%, #3a3a3a); background: #232323; border-radius: 12px; padding: 12px 14px; }
+.limitcard .lsub { color: var(--muted); font-size: 13px; margin-top: 4px; }
+
+/* ---------- sohbetler ve kısa soru pencereleri ---------- */
+.dialog.convs { width: min(600px, 100%); height: min(540px, 100%); }
+.convlist { flex: 1; overflow-y: auto; padding: 4px 8px; border-top: 1px solid var(--line-2); border-bottom: 1px solid var(--line-2); }
+.convlist .none { padding: 18px 10px; color: var(--faint); }
+.conv { display: flex; align-items: baseline; gap: 12px; width: 100%; padding: 9px 10px; border-radius: 8px; text-align: left; }
+.conv:hover { background: var(--surface); }
+.conv .ct { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conv .cw { color: var(--faint); font-size: 12px; flex: none; }
+.conv.cur .ct { font-weight: 600; }
+.dialog.convs .dfoot > span, .dialog.ask .dfoot > span { white-space: normal; }
+.dialog.ask { width: min(420px, 100%); height: auto; }
+.popmenu button .mr { color: var(--muted); font-size: 12px; flex: none; }
+
+/* ---------- fark görünümü (sağ panel) ---------- */
+.ctx-task:not(.chat) { overflow-y: auto; padding: 0 0 16px; }
+.dbar { display: flex; align-items: center; gap: 8px; padding: 2px 14px 10px; }
+.dbar .dpathtxt { flex: 1; min-width: 0; color: var(--faint); font: 11.5px var(--mono); overflow-wrap: anywhere; user-select: text; }
+.dbar .ghost { height: 26px; padding: 0 9px; font-size: 12.5px; flex: none; }
+.difftext { font: 12px/1.5 var(--mono); user-select: text; }
+.dl { padding: 0 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dl.add { background: color-mix(in srgb, var(--ok) 16%, transparent); }
+.dl.del { background: color-mix(in srgb, var(--danger) 16%, transparent); }
+.dl.hunk { color: var(--link); background: #ffffff08; margin-top: 6px; }
+.dnote { padding: 6px 14px; color: var(--faint); font: 12.5px var(--ui); }
+.dnote.bad { color: var(--danger); }
+
+/* alt satır daralınca önce klasör ve dal kısalır; model, efor ve izin okunur kalır */
+.foot .f-folder, .foot .f-branch { flex-shrink: 4; }
+.foot .f-local { flex-shrink: 0; }
+.foot .f-mode, .foot .f-model, .foot .f-effort { flex-shrink: 0; }
+.foot .f-mode .t, .foot .f-model .t, .foot .f-effort .t { white-space: nowrap; }
+@container (max-width: 620px) { .foot .f-local { display: none; } }
+.composer-wrap { container-type: inline-size; }

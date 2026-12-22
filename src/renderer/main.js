@@ -1,0 +1,182 @@
+'use strict';
+/* global A, $, el, btn, T, toast, baseName, fillIcons, translateDom, closeMenu, ikili,
+   createSession, activate, syncComposer, renderSide, renderAccounts, renderCtx, closeDetail, settingsMenu,
+   refreshAuth, refreshUsage, openPicker, startNewSession, wireDialogs, closeTopDialog, closeLogin, login */
+// Başlangıç: sunucu olaylarını bağlar, kısayolları ve bildirimleri kurar.
+
+function syncAll() {
+  const s = A.sess.get(A.activeSid);
+  $('#welcome').hidden = A.sess.size > 0;
+  const name = $('#titleName');
+  name.textContent = '';
+  if (s) name.append(baseName(s.cwd), el('i', '', '  ·  ' + A.accounts[s.account].label));
+  else name.textContent = 'Claude Duo';
+  $('#titlePath').textContent = s ? s.cwd : '';
+  const waiting = [...A.sess.values()].filter((x) => x.unread || x.st.perms.length).length;
+  document.title = (waiting ? `(${waiting}) ` : '') + 'Claude Duo';
+  for (const x of A.sess.values()) { x.pane.style.setProperty('--acc', A.accounts[x.account].color); syncComposer(x); }
+  renderWelcome();
+  renderSide();
+  renderAccounts();
+  renderCtx();
+}
+
+function renderWelcome() {
+  const wb = $('#welcomeBtns');
+  wb.textContent = '';
+  for (const [aid, acc] of Object.entries(A.accounts)) {
+    const b = btn('wbtn', null, () => openPicker({ mode: 'new', account: aid }));
+    b.style.setProperty('--gc', acc.color);
+    b.append(el('b', '', acc.label), el('small', '', acc.configDir));
+    wb.append(b);
+  }
+}
+
+// ---------- bildirimler ----------
+// Pencere arkadayken iş bitince ya da izin beklenince Windows bildirimi gösterilir.
+function notify(s, title, body) {
+  if (!A.settings.notify || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  if (document.hasFocus() && s.sid === A.activeSid) return;
+  try {
+    const n = new Notification(title, { body, icon: '/icon.png', tag: 'duo-' + s.sid });
+    n.onclick = () => { window.focus(); activate(s.sid); n.close(); };
+  } catch { /* bildirim gösterilemedi */ }
+}
+async function requestNotify(on) {
+  if (on) {
+    if (typeof Notification === 'undefined') { toast(T('Bu pencere bildirimleri desteklemiyor.')); return; }
+    const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+    if (perm !== 'granted') { toast(T('Bildirim izni verilmedi. Pencerenin adres/kilit simgesinden izin verebilirsin.')); return; }
+  }
+  A.settings.notify = on;
+  await ikili.saveSettings({ notify: on });
+  toast(on ? T('Bildirimler açık: pencere arkadayken iş bitince haber verilir.') : T('Bildirimler kapalı.'));
+}
+
+function setSide(show) { document.body.classList.toggle('no-side', !show); $('#sideShow').hidden = show; }
+function setCtx(show) {
+  if (window.innerWidth <= 1100) document.body.classList.toggle('force-ctx', show);
+  else document.body.classList.toggle('no-ctx', !show);
+  $('#ctxShow').hidden = show;
+}
+
+async function main() {
+  const init = await ikili.init();
+  A.accounts = init.accounts;
+  A.recents = init.recents;
+  A.homeDir = init.home;
+  A.settings = init.settings || A.settings;
+  document.documentElement.lang = A.settings.lang;
+  fillIcons(document);
+  translateDom(document.body);
+  translateDom($('#paneTpl').content);
+
+  for (const meta of init.sessions) createSession(meta);
+  wireDialogs();
+
+  ikili.on('ev', ({ id, m }) => {
+    const s = A.sess.get(id);
+    if (!s || !s.loaded) return; // yüklenmemişse geçmişten gelecek
+    s.view.handle(m);
+    if (m.type === 'result' && id !== A.activeSid) { s.unread = true; syncAll(); }
+  });
+  ikili.on('state', ({ id, s: st }) => {
+    const s = A.sess.get(id);
+    if (!s) return;
+    const was = s.st;
+    s.st = st;
+    if (!st.busy) s.view.setTyping(false);
+    syncComposer(s);
+    if (was.busy !== st.busy || was.perms.length !== st.perms.length) renderSide();
+    if (id === A.activeSid) renderCtx();
+  });
+  ikili.on('perm', ({ id, p }) => {
+    const s = A.sess.get(id);
+    if (!s) return;
+    s.st.perms = [...s.st.perms.filter((x) => x.request_id !== p.request_id), p];
+    if (s.loaded) s.view.addPerm(p);
+    syncAll();
+    notify(s, p.tool === 'AskUserQuestion' ? T('Claude bir şey soruyor') : T('Claude izin bekliyor'), baseName(s.cwd) + ' · ' + A.accounts[s.account].label);
+  });
+  ikili.on('permdone', ({ id, request_id: rid }) => {
+    const s = A.sess.get(id);
+    if (!s) return;
+    s.st.perms = s.st.perms.filter((x) => x.request_id !== rid);
+    s.view.removePerm(rid);
+    if (s.st.busy) s.view.setTyping(true, T('Claude çalışıyor…'));
+    syncAll();
+  });
+  ikili.on('exit', ({ id, code, stderr }) => {
+    const s = A.sess.get(id);
+    if (!s) return;
+    s.opened = false;
+    s.view.setTyping(false);
+    if (code) s.view.note(T('Claude beklenmedik biçimde kapandı (kod {0}).', code) + (stderr ? ' ' + stderr.split('\n').pop() : '') + ' ' + T('Yeni iletide yeniden başlar.'), true);
+  });
+  ikili.on('note', ({ id, text }) => { const s = A.sess.get(id); if (s) s.view.note(text); });
+  ikili.on('reset-account', ({ account }) => { for (const s of A.sess.values()) if (s.account === account) s.opened = false; });
+  ikili.on('auth-out', ({ d }) => { if (login.term) login.term.write(d); });
+  ikili.on('auth-exit', ({ account, code }) => {
+    if (login.account === account) {
+      if (code === 0) { closeLogin(false); toast(T('{0}: giriş tamamlandı.', A.accounts[account].label)); }
+      else if (login.term) login.term.write('\r\n\x1b[33m' + T('Giriş tamamlanmadı. Pencereyi kapatıp yeniden deneyebilirsin.') + '\x1b[0m\r\n');
+    }
+    refreshAuth(account);
+  });
+  ikili.on('lost', ({ replaced }) => {
+    if (replaced) {
+      $('#lostTitle').textContent = T('Başka pencerede açıldı');
+      $('#lostText').textContent = T('Claude Duo başka bir pencerede açık. Bu pencereyi kapatabilirsin.');
+    }
+    $('#lost').hidden = false;
+  });
+  ikili.on('hello', ({ states }) => {
+    for (const s of A.sess.values()) if (states[s.sid]) { s.st = states[s.sid]; s.opened = true; }
+    const first = A.sess.get(init.active) || [...A.sess.values()][0];
+    if (first) activate(first.sid); else syncAll();
+  });
+
+  $('#newBtn').addEventListener('click', (ev) => startNewSession(ev.currentTarget));
+  $('#newBtnTop').addEventListener('click', (ev) => startNewSession(ev.currentTarget));
+  $('#settingsBtn').addEventListener('click', (ev) => settingsMenu(ev.currentTarget));
+  $('#sideToggle').addEventListener('click', () => setSide(false));
+  $('#sideShow').addEventListener('click', () => setSide(true));
+  $('#ctxToggle').addEventListener('click', () => setCtx(false));
+  $('#ctxShow').addEventListener('click', () => setCtx(true));
+  $('#ctxBack').addEventListener('click', () => closeDetail());
+  document.addEventListener('mousedown', (ev) => { if (!$('#menu').hidden && !$('#menu').contains(ev.target)) closeMenu(); });
+  // Sohbetteki bağlantılar varsayılan tarayıcıda açılır.
+  document.addEventListener('click', (ev) => {
+    const a = ev.target.closest && ev.target.closest('a[data-ext]');
+    if (a) { ev.preventDefault(); ikili.openExternal(a.href); }
+  });
+  window.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && !$('#menu').hidden) { closeMenu(); ev.preventDefault(); ev.stopPropagation(); return; }
+    if (ev.key === 'Escape' && $('#ask').hidden && closeTopDialog()) { ev.preventDefault(); ev.stopPropagation(); return; }
+    if (ev.ctrlKey && !ev.shiftKey && !ev.altKey && /^[1-9]$/.test(ev.key) && $('#login').hidden) {
+      const order = Object.keys(A.accounts).flatMap((aid) => [...A.sess.values()].filter((s) => s.account === aid));
+      const s = order[Number(ev.key) - 1];
+      ev.preventDefault(); ev.stopPropagation();
+      if (s) activate(s.sid);
+    }
+  }, true);
+  window.addEventListener('resize', closeMenu);
+  window.addEventListener('focus', () => { const s = A.sess.get(A.activeSid); if (s && s.unread) { s.unread = false; syncAll(); } });
+  // Pencereye bölme dışında bırakılan dosya sayfayı değiştirmesin.
+  window.addEventListener('dragover', (ev) => ev.preventDefault());
+  window.addEventListener('drop', (ev) => ev.preventDefault());
+  // Yanlışlıkla kapatmaya (Ctrl+W) karşı: Claude çalışırken tarayıcı onay sorar.
+  window.addEventListener('beforeunload', (ev) => {
+    if (!window.__skipUnloadPrompt && [...A.sess.values()].some((s) => s.st.busy)) { ev.preventDefault(); ev.returnValue = ''; }
+  });
+
+  if (!init.claudeFound) toast(T('claude komutu bulunamadı. Önce Claude Code\'u kur.'));
+  syncAll();
+  for (const aid of Object.keys(A.accounts)) refreshAuth(aid);
+  // Kullanım halkaları ara sıra tazelenir.
+  setInterval(() => { for (const aid of Object.keys(A.accounts)) refreshUsage(aid); }, 10 * 60 * 1000);
+  ikili.connect();
+}
+
+window.__sess = A.sess;
+main();

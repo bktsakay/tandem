@@ -14,6 +14,7 @@ const { spawn, execFile } = require('child_process');
 const pty = require('@lydell/node-pty');
 const { WebSocketServer } = require('ws');
 const { Chat, claudeCommand, buildEnv, runOnce } = require('./claude');
+const project = require('./project');
 
 const HOME = os.homedir();
 const ROOT = path.join(__dirname, '..');
@@ -30,12 +31,20 @@ const argv = process.argv.slice(2);
 const NO_WINDOW = argv.includes('--pencere-yok'); // test için
 const DEBUG_PORT = (argv.find((a) => a.startsWith('--debug-port=')) || '').split('=')[1];
 
-// configDir null ise CLAUDE_CONFIG_DIR hiç verilmez; CLI kendi varsayılanını
-// (~/.claude ve ~/.claude.json) kullanır.
-const ACCOUNTS = {
-  a1: { label: 'Hesap 1', configDir: null, shownDir: path.join(HOME, '.claude') },
-  a2: { label: 'Hesap 2', configDir: path.join(HOME, '.claude-hesap2'), shownDir: path.join(HOME, '.claude-hesap2') },
-};
+// Hesaplar ayarlardan gelir (eklenip adlandırılabilir). configDir null ise
+// CLAUDE_CONFIG_DIR hiç verilmez; CLI kendi varsayılanını (~/.claude) kullanır.
+const COLORS = ['#d97757', '#5b9fe6', '#7cc08a', '#c191dd', '#e0bd6c', '#66c4c0', '#e58fb1', '#a3a3a3'];
+const DEFAULT_ACCOUNTS = [
+  { id: 'a1', label: 'Hesap 1', configDir: null },
+  { id: 'a2', label: 'Hesap 2', configDir: path.join(HOME, '.claude-hesap2') },
+];
+let ACCOUNTS = {};
+function buildAccounts() {
+  ACCOUNTS = Object.fromEntries(store.accounts.map((a, i) => [a.id, {
+    label: a.label, configDir: a.configDir || null, shownDir: a.configDir || path.join(HOME, '.claude'), color: a.color || COLORS[i % COLORS.length],
+  }]));
+}
+const publicAccounts = () => Object.fromEntries(Object.entries(ACCOUNTS).map(([id, a]) => [id, { label: a.label, configDir: a.shownDir, color: a.color, isDefault: !a.configDir }]));
 
 const TOKEN = crypto.randomBytes(24).toString('hex');
 let PORT = 0;
@@ -46,16 +55,17 @@ let authPty = null;      // { proc, account }
 
 // ---------- ayarlar ----------
 // sessions: soldaki oturum listesi; her biri bir hesap + bir klasör + (varsa) süren sohbetin kimliği.
-let store = { sessions: [], active: null, recents: [] };
+let store = { accounts: DEFAULT_ACCOUNTS, sessions: [], active: null, recents: [], settings: { lang: 'tr', notify: false } };
 function loadStore() {
-  try {
-    const raw = JSON.parse(fs.readFileSync(STORE_FILE, 'utf8'));
-    store = {
-      sessions: (Array.isArray(raw.sessions) ? raw.sessions : []).filter((x) => x && ACCOUNTS[x.account] && typeof x.cwd === 'string' && /^[a-f0-9]{10}$/.test(x.sid)),
-      active: raw.active || null,
-      recents: Array.isArray(raw.recents) ? raw.recents : [],
-    };
-  } catch { /* ilk açılış */ }
+  let raw = {};
+  try { raw = JSON.parse(fs.readFileSync(STORE_FILE, 'utf8')); } catch { /* ilk açılış */ }
+  const accounts = (Array.isArray(raw.accounts) ? raw.accounts : []).filter((a) => a && /^a\d{1,3}$/.test(a.id) && typeof a.label === 'string');
+  store.accounts = accounts.length ? accounts : DEFAULT_ACCOUNTS.map((a) => ({ ...a }));
+  buildAccounts();
+  store.sessions = (Array.isArray(raw.sessions) ? raw.sessions : []).filter((x) => x && ACCOUNTS[x.account] && typeof x.cwd === 'string' && /^[a-f0-9]{10}$/.test(x.sid));
+  store.active = raw.active || null;
+  store.recents = Array.isArray(raw.recents) ? raw.recents : [];
+  store.settings = { lang: raw.settings && raw.settings.lang === 'en' ? 'en' : 'tr', notify: !!(raw.settings && raw.settings.notify) };
 }
 function saveStore() {
   try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(STORE_FILE, JSON.stringify(store, null, 2)); }
@@ -217,22 +227,6 @@ function startLogin(accountId, cols, rows) {
   return { ok: true };
 }
 
-// ---------- git özeti (sağ panel: dal ve değişiklik sayısı) ----------
-function gitInfo(cwd) {
-  const run = (args) => new Promise((resolve) => {
-    execFile('git', ['-C', cwd, ...args], { timeout: 4000, windowsHide: true }, (err, out) => resolve(err ? null : String(out).trim()));
-  });
-  return run(['rev-parse', '--abbrev-ref', 'HEAD']).then(async (branch) => {
-    if (!branch) return {};
-    const stat = (await run(['diff', '--shortstat', 'HEAD'])) || '';
-    return {
-      branch,
-      added: Number((/(\d+) insertion/.exec(stat) || [])[1] || 0),
-      removed: Number((/(\d+) deletion/.exec(stat) || [])[1] || 0),
-    };
-  });
-}
-
 // ---------- geçici dosyalar ----------
 function cleanTmp() {
   try {
@@ -281,12 +275,6 @@ const JS = 'text/javascript; charset=utf-8';
 const CSS = 'text/css; charset=utf-8';
 const STATIC = {
   '/': ['src/renderer/index.html', 'text/html; charset=utf-8'],
-  '/app.js': ['src/renderer/app.js', JS],
-  '/chat.js': ['src/renderer/chat.js', JS],
-  '/md.js': ['src/renderer/md.js', JS],
-  '/bridge.js': ['src/renderer/bridge.js', JS],
-  '/style.css': ['src/renderer/style.css', CSS],
-  '/chat.css': ['src/renderer/chat.css', CSS],
   '/icon.svg': ['build/icon.svg', 'image/svg+xml'],
   '/icon.png': ['build/icon.png', 'image/png'],
   '/manifest.webmanifest': ['src/renderer/manifest.webmanifest', 'application/manifest+json'],
@@ -385,6 +373,47 @@ async function api(p, body) {
       saveStore();
       return { ok: true, session: meta };
     }
+    case '/api/account/add': {
+      if (store.accounts.length >= 8) return { ok: false, error: 'En çok 8 hesap eklenebilir.' };
+      let n = 2;
+      while (store.accounts.some((a) => a.id === 'a' + n)) n++;
+      const acc = { id: 'a' + n, label: String(body.label || '').trim().slice(0, 30) || `Hesap ${n}`, configDir: path.join(HOME, `.claude-hesap${n}`) };
+      acc.color = COLORS.find((c) => !Object.values(ACCOUNTS).some((a) => a.color === c)) || COLORS[n % COLORS.length];
+      store.accounts.push(acc); buildAccounts(); saveStore();
+      return { ok: true, id: acc.id, accounts: publicAccounts() };
+    }
+    case '/api/account/rename': {
+      const acc = store.accounts.find((a) => a.id === body.id);
+      const label = String(body.label || '').trim().slice(0, 30);
+      if (!acc || !label) return { ok: false, error: 'Ad boş olamaz.' };
+      acc.label = label; buildAccounts(); saveStore();
+      return { ok: true, accounts: publicAccounts() };
+    }
+    case '/api/account/remove': { // yalnız listeden çıkarır; ayar klasörüne ve girişe dokunmaz
+      const acc = store.accounts.find((a) => a.id === body.id);
+      if (!acc) return { ok: false, error: 'Bilinmeyen hesap.' };
+      if (!acc.configDir) return { ok: false, error: 'Varsayılan hesap kaldırılamaz.' };
+      if (store.sessions.some((x) => x.account === acc.id)) return { ok: false, error: 'Önce bu hesabın oturumlarını kapat.' };
+      store.accounts = store.accounts.filter((a) => a !== acc); buildAccounts(); saveStore();
+      return { ok: true, accounts: publicAccounts() };
+    }
+    case '/api/settings': {
+      if (body.lang === 'tr' || body.lang === 'en') store.settings.lang = body.lang;
+      if (typeof body.notify === 'boolean') store.settings.notify = body.notify;
+      saveStore();
+      return { ok: true, settings: store.settings };
+    }
+    case '/api/resume': { // eski bir sohbete dön
+      const meta = findSession(sid);
+      if (!meta) return { ok: false, error: 'Oturum bulunamadı.' };
+      const entries = project.loadConversation(ACCOUNTS[meta.account].configDir, meta.cwd, String(body.id || ''), slimToolResults);
+      if (!entries) return { ok: false, error: 'Sohbet kaydı bulunamadı.' };
+      dropChat(sid);
+      clearHist(sid);
+      try { fs.mkdirSync(HIST_DIR, { recursive: true }); fs.writeFileSync(histFile(sid), entries.map((e) => JSON.stringify(e)).join('\n') + (entries.length ? '\n' : '')); } catch { /* geç */ }
+      meta.claudeId = String(body.id); saveStore();
+      return { ok: true };
+    }
     case '/api/pick': return pickFolderNative(typeof body.title === 'string' ? body.title.slice(0, 120) : '', typeof body.current === 'string' ? body.current : '');
     case '/api/forget': { store.recents = store.recents.filter((d) => d !== body.dir); saveStore(); return store.recents.filter(isDir); }
     case '/api/remove': { if (inTmp(body.file)) { try { fs.unlinkSync(path.resolve(body.file)); } catch { /* geç */ } } return { ok: true }; }
@@ -420,8 +449,10 @@ async function handle(req, res) {
   if (!authorized(req)) { res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Yetkisiz. Uygulamayı kısayolundan aç.'); return; }
 
   const p = url.pathname;
-  if (req.method === 'GET' && STATIC[p]) {
-    const [rel, type] = STATIC[p];
+  // Arayüz dosyaları: yalnız src/renderer içindeki düz adlı .js/.css dosyaları.
+  const asset = /^\/([a-z0-9-]+)\.(js|css)$/.exec(p);
+  if (req.method === 'GET' && (STATIC[p] || asset)) {
+    const [rel, type] = STATIC[p] || [`src/renderer/${asset[1]}.${asset[2]}`, asset[2] === 'js' ? JS : CSS];
     fs.readFile(path.join(ROOT, rel), (err, data) => {
       if (err) { res.writeHead(404); res.end(); return; }
       res.writeHead(200, {
@@ -437,7 +468,8 @@ async function handle(req, res) {
     if (req.method === 'GET') {
       if (p === '/api/init') {
         return json(res, 200, {
-          accounts: Object.fromEntries(Object.entries(ACCOUNTS).map(([id, a]) => [id, { label: a.label, configDir: a.shownDir }])),
+          accounts: publicAccounts(),
+          settings: store.settings,
           sessions: store.sessions,
           active: store.active,
           recents: store.recents.filter(isDir),
@@ -448,7 +480,15 @@ async function handle(req, res) {
       if (p === '/api/ls') return json(res, 200, listDir(url.searchParams.get('dir') || ''));
       if (p === '/api/recents') return json(res, 200, store.recents.filter(isDir));
       if (p === '/api/history') return json(res, 200, findSession(url.searchParams.get('sid') || '') ? readHist(url.searchParams.get('sid')) : []);
-      if (p === '/api/git') { const mt = findSession(url.searchParams.get('sid') || ''); return json(res, 200, mt ? await gitInfo(mt.cwd) : {}); }
+      if (p === '/api/git') { const mt = findSession(url.searchParams.get('sid') || ''); return json(res, 200, mt ? await project.gitInfo(mt.cwd) : {}); }
+      if (p === '/api/conversations') {
+        const mt = findSession(url.searchParams.get('sid') || '');
+        if (!mt) return json(res, 200, []);
+        return json(res, 200, project.listConversations(ACCOUNTS[mt.account].configDir, mt.cwd).map((c) => ({ ...c, current: c.id === mt.claudeId })));
+      }
+      if (p === '/api/files') { const mt = findSession(url.searchParams.get('sid') || ''); return json(res, 200, mt ? await project.searchFiles(mt.cwd, url.searchParams.get('q') || '') : []); }
+      if (p === '/api/diff') { const mt = findSession(url.searchParams.get('sid') || ''); return json(res, 200, mt ? await project.fileDiff(mt.cwd, url.searchParams.get('file') || '') : { ok: false }); }
+      if (p === '/api/commands') { const c = chats.get(url.searchParams.get('sid') || ''); return json(res, 200, c ? c.commands : []); }
       if (p === '/api/context') { const c = chats.get(url.searchParams.get('sid') || ''); return json(res, 200, c ? await c.contextUsage() : { ok: false }); }
       if (p === '/api/usage') return json(res, 200, await accountUsage(url.searchParams.get('account') || ''));
       if (p === '/api/auth/status') return json(res, 200, await authStatus(url.searchParams.get('account') || ''));

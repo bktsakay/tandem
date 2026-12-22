@@ -1,5 +1,5 @@
 'use strict';
-/* global renderMd, ikili */
+/* global renderMd, ikili, T */
 // Sohbet görünümü: Claude Code'un stream-json iletilerini balonlara, araç
 // kartlarına ve izin sorularına çevirir.
 (() => {
@@ -24,7 +24,9 @@
     WebSearch: 'Web araması', WebFetch: 'Sayfa oku', TodoWrite: 'Yapılacaklar', Skill: 'Beceri',
     AskUserQuestion: 'Soru', ExitPlanMode: 'Plan', ToolSearch: 'Araç ara',
   };
-  const toolName = (n) => TOOL_NAMES[n] || String(n || '').replace(/^mcp__/, '').replace(/__/g, ' › ');
+  const toolName = (n) => (TOOL_NAMES[n] ? T(TOOL_NAMES[n]) : String(n || '').replace(/^mcp__/, '').replace(/__/g, ' › '));
+  const EDIT_TOOLS = /^(Write|Edit|MultiEdit|NotebookEdit)$/;
+  const toolKind = (n) => (EDIT_TOOLS.test(n) ? 'edit' : (/^(Bash|PowerShell)$/.test(n) ? 'cmd' : (n === 'Read' ? 'read' : (/^(Grep|Glob|WebSearch|WebFetch|ToolSearch)$/.test(n) ? 'search' : (/^(Task|Agent)$/.test(n) ? 'agent' : 'other')))));
 
   function toolSummary(name, input) {
     const i = input || {};
@@ -36,7 +38,7 @@
       case 'Task': case 'Agent': return short(i.description || i.prompt);
       case 'WebSearch': return short(i.query);
       case 'WebFetch': return short(i.url);
-      case 'TodoWrite': return Array.isArray(i.todos) ? `${i.todos.length} madde` : '';
+      case 'TodoWrite': return Array.isArray(i.todos) ? T('{0} madde', i.todos.length) : '';
       case 'Skill': return short(i.skill);
       default: { const v = Object.values(i).find((x) => typeof x === 'string'); return short(v || ''); }
     }
@@ -62,7 +64,7 @@
       box.append(pre(String(i.content).slice(0, 6000), 'add'));
     } else if (name === 'TodoWrite' && Array.isArray(i.todos)) {
       const ul = el('ul', 'todos');
-      for (const t of i.todos) { const li = el('li', t.status || '', t.content || ''); ul.append(li); }
+      for (const t of i.todos) ul.append(el('li', t.status || '', t.content || ''));
       box.append(ul);
     } else if (name === 'ExitPlanMode' && i.plan) {
       const md = el('div', 'md'); md.append(renderMd(i.plan)); box.append(md);
@@ -77,40 +79,43 @@
     const inner = el('div', 'chat-inner');
     scroller.append(inner);
     const typing = el('div', 'typing'); typing.hidden = true;
-    typing.append(el('span', 'dots'), el('span', 'tlabel', 'Claude çalışıyor…'));
-    const tools = new Map();  // tool_use_id -> { card, statusEl, body }
+    typing.append(el('span', 'dots'), el('span', 'tlabel', T('Claude çalışıyor…')));
+    const tools = new Map();  // tool_use_id -> araç kaydı
     const perms = new Map();  // request_id -> kart
     let live = null;          // akan metin: { node, text, raf }
     let empty = null;
+    let group = null;         // art arda gelen araçların toplandığı kutu
 
     const nearBottom = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 140;
     const scrollDown = (force) => { if (force || nearBottom()) scroller.scrollTop = scroller.scrollHeight; };
-    function add(node) {
+    function add(node, keepGroup) {
       const stick = nearBottom();
+      if (!keepGroup) group = null;
       if (empty) { empty.remove(); empty = null; }
-      inner.insertBefore(node, typing.parentNode === inner ? typing : null);
+      inner.insertBefore(node, typing);
       if (stick) scroller.scrollTop = scroller.scrollHeight;
       return node;
     }
     function showEmpty() {
-      if (inner.children.length > (typing.parentNode === inner ? 1 : 0)) return;
+      if (inner.children.length > 1) return;
       empty = el('div', 'chat-empty');
-      empty.append(el('h2', '', hooks.emptyTitle ? hooks.emptyTitle() : 'Nasıl yardımcı olabilirim?'), el('p', '', hooks.emptyText ? hooks.emptyText() : ''));
+      empty.append(el('h2', '', hooks.emptyTitle ? hooks.emptyTitle() : ''), el('p', '', hooks.emptyText ? hooks.emptyText() : ''));
       inner.insertBefore(empty, inner.firstChild);
     }
     inner.append(typing);
     showEmpty();
 
-    function addUser(text, files) {
+    function addUser(text, files, images) {
       const row = el('div', 'msg user');
       const bubble = el('div', 'bubble');
       const imgs = (files || []).filter((f) => /\.png$/i.test(f));
       const others = (files || []).filter((f) => !/\.png$/i.test(f));
       if (imgs.length) {
         const strip = el('div', 'thumbs');
-        for (const f of imgs) { const im = el('img'); im.src = ikili.tmpUrl(f); im.alt = 'Ek görsel'; im.loading = 'lazy'; strip.append(im); }
+        for (const f of imgs) { const im = el('img'); im.src = ikili.tmpUrl(f); im.alt = T('Ek görsel'); im.loading = 'lazy'; strip.append(im); }
         bubble.append(strip);
       }
+      if (images) bubble.append(el('div', 'uimg', T('{0} görsel eklendi', images)));
       if (text) bubble.append(el('div', 'utext', text));
       for (const f of others) bubble.append(el('div', 'ufile', f.split(/[\\/]/).pop()));
       row.append(bubble);
@@ -124,7 +129,7 @@
       md.append(renderMd(text));
       row.append(md);
       if (authFailed && hooks.login) {
-        const b = btn('primary', 'Giriş yap', () => hooks.login());
+        const b = btn('primary', T('Giriş yap'), () => hooks.login());
         b.style.marginTop = '10px';
         row.append(b);
       }
@@ -142,10 +147,49 @@
       return true;
     }
 
+    // ---------- araç kartları (art arda gelenler tek satırda toplanır) ----------
+    function groupSummary(g) {
+      const c = { edit: new Set(), cmd: 0, read: 0, search: 0, agent: 0, other: 0 };
+      let run = 0; let bad = 0;
+      for (const t of g.items) {
+        const k = toolKind(t.name);
+        if (k === 'edit') c.edit.add(t.file || t.id); else c[k]++;
+        if (t.st.classList.contains('run')) run++;
+        if (t.st.classList.contains('bad')) bad++;
+      }
+      const parts = [];
+      if (c.edit.size) parts.push(T('{0} dosya düzenlendi', c.edit.size));
+      if (c.cmd) parts.push(T('{0} komut çalıştı', c.cmd));
+      if (c.read) parts.push(T('{0} dosya okundu', c.read));
+      if (c.search) parts.push(T('{0} arama', c.search));
+      if (c.agent) parts.push(T('{0} alt ajan', c.agent));
+      if (c.other) parts.push(T('{0} diğer araç', c.other));
+      if (bad) parts.push(T('{0} başarısız', bad));
+      g.sum.textContent = parts.join(', ');
+      g.dot.className = 'tstatus ' + (run ? 'run' : (bad ? 'bad' : 'ok'));
+      const single = g.items.length < 2;
+      g.root.classList.toggle('single', single);
+      g.body.hidden = !single && !g.open;
+      g.root.classList.toggle('open', !single && g.open);
+    }
     function addTool(id, name, input) {
       if (tools.has(id)) return;
-      if (hooks.onTask && /^(Task|Agent)$/.test(name)) hooks.onTask(id, toolSummary(name, input) || 'Alt ajan', input);
-      if (hooks.onFile && /^(Write|Edit|MultiEdit|NotebookEdit)$/.test(name) && input && (input.file_path || input.notebook_path)) hooks.onFile(input.file_path || input.notebook_path);
+      if (hooks.onTask && /^(Task|Agent)$/.test(name)) hooks.onTask(id, toolSummary(name, input) || T('Alt ajan'), input);
+      const file = input && (input.file_path || input.notebook_path);
+      if (hooks.onFile && EDIT_TOOLS.test(name) && file) hooks.onFile(file);
+      if (!group) {
+        const root = el('div', 'tgroup single');
+        const ghead = btn('tg-head');
+        const dot = el('span', 'tstatus run');
+        const sum = el('span', 'tgsum');
+        ghead.append(dot, sum, el('span', 'chev', '›'));
+        const gbody = el('div', 'tg-body');
+        const g = { root, dot, sum, body: gbody, items: [], open: false };
+        ghead.addEventListener('click', () => { g.open = !g.open; groupSummary(g); });
+        root.append(ghead, gbody);
+        add(root, true);
+        group = g;
+      }
       const card = el('div', 'tool');
       const head = btn('tool-head');
       const st = el('span', 'tstatus run');
@@ -154,8 +198,13 @@
       body.append(toolDetail(name, input));
       head.addEventListener('click', () => { body.hidden = !body.hidden; card.classList.toggle('open', !body.hidden); });
       card.append(head, body);
-      tools.set(id, { card, st, body });
-      add(card);
+      const stick = nearBottom();
+      group.body.append(card);
+      const item = { id, name, file, st, body, card, group };
+      group.items.push(item);
+      tools.set(id, item);
+      groupSummary(group);
+      if (stick) scroller.scrollTop = scroller.scrollHeight;
     }
 
     function setToolResult(id, content, isError) {
@@ -166,12 +215,21 @@
       if (content) {
         const pre = el('pre', 'tresult' + (isError ? ' bad' : ''));
         pre.textContent = content;
-        t.body.append(el('div', 'tnote', isError ? 'Hata' : 'Sonuç'), pre);
+        t.body.append(el('div', 'tnote', isError ? T('Hata') : T('Sonuç')), pre);
+      }
+      groupSummary(t.group);
+    }
+    function settleTools() {
+      const seen = new Set();
+      for (const t of tools.values()) {
+        if (t.st.classList.contains('run')) t.st.className = 'tstatus idle';
+        if (!seen.has(t.group)) { seen.add(t.group); groupSummary(t.group); }
       }
     }
 
     function handle(m, replay) {
-      if (m.type === 'ikili_user') { addUser(m.text, m.files); return; }
+      if (m.type === 'ikili_user') { addUser(m.text, m.files, m.images); return; }
+      if (m.type === 'rate_limit_event') { if (!replay && hooks.onRateLimit) hooks.onRateLimit(m.rate_limit_info || {}); return; }
       if (m.parent_tool_use_id) { if (hooks.onSub) hooks.onSub(m.parent_tool_use_id, m); return; } // alt ajan yazışmaları sağ panelde
       if (m.type === 'stream_event') {
         const e = m.event || {};
@@ -193,13 +251,14 @@
               cur.node.append(renderMd(cur.text));
               if (stick) scroller.scrollTop = scroller.scrollHeight;
             });
-          } else if (e.delta.type === 'thinking_delta') setTyping(true, 'Düşünüyor…');
+          } else if (e.delta.type === 'thinking_delta') setTyping(true, T('Düşünüyor…'));
         }
         return;
       }
       if (m.type === 'assistant') {
         const msg = m.message || {};
         const isError = !!m.error || !!m.is_api_error_message;
+        if (m.error === 'rate_limit' && !replay && hooks.onRateLimit) hooks.onRateLimit({ status: 'rejected' });
         for (const b of msg.content || []) {
           if (b.type === 'text') {
             if (!b.text || !b.text.trim()) { endLive(''); continue; }
@@ -208,10 +267,10 @@
           } else if (b.type === 'tool_use') {
             endLive();
             addTool(b.id, b.name, b.input);
-            if (!replay) setTyping(true, toolName(b.name) + ' çalışıyor…');
+            if (!replay) setTyping(true, T('{0} çalışıyor…', toolName(b.name)));
           } else if (b.type === 'thinking' && b.thinking && b.thinking.trim()) {
             const d = el('details', 'think');
-            d.append(el('summary', '', 'Düşünce'), el('div', 'thinktext', b.thinking));
+            d.append(el('summary', '', T('Düşünce')), el('div', 'thinktext', b.thinking));
             add(d);
           }
         }
@@ -221,20 +280,20 @@
         for (const b of (m.message && m.message.content) || []) {
           if (b.type === 'tool_result') setToolResult(b.tool_use_id, typeof b.content === 'string' ? b.content : '', b.is_error);
         }
-        if (!replay) setTyping(true, 'Claude çalışıyor…');
+        if (!replay) setTyping(true, T('Claude çalışıyor…'));
         return;
       }
       if (m.type === 'system') {
-        if (m.subtype === 'compact_boundary') add(el('div', 'divider', 'Bağlam sıkıştırıldı'));
-        else if (m.subtype === 'status' && m.status === 'requesting' && !replay) setTyping(true, 'Claude çalışıyor…');
+        if (m.subtype === 'compact_boundary') add(el('div', 'divider', T('Bağlam sıkıştırıldı')));
+        else if (m.subtype === 'status' && m.status === 'requesting' && !replay) setTyping(true, T('Claude çalışıyor…'));
         return;
       }
       if (m.type === 'result') {
         endLive();
-        for (const t of tools.values()) if (t.st.classList.contains('run')) t.st.className = 'tstatus idle';
+        settleTools();
         if (hooks.onTurnEnd) hooks.onTurnEnd(!!replay);
-        if (m.subtype && m.subtype !== 'success' && m.is_error) addText(m.result || 'Tur bir hatayla bitti (' + m.subtype + ').', true);
-        if (m.duration_ms > 1500) add(el('div', 'turnmeta', (m.duration_ms / 1000).toFixed(m.duration_ms < 10000 ? 1 : 0).replace('.', ',') + ' sn'));
+        if (m.subtype && m.subtype !== 'success' && m.is_error) addText(m.result || T('Tur bir hatayla bitti ({0}).', m.subtype), true);
+        if (m.duration_ms > 1500) add(el('div', 'turnmeta', (m.duration_ms / 1000).toFixed(m.duration_ms < 10000 ? 1 : 0).replace('.', ',') + ' ' + T('sn')));
         if (!replay) setTyping(false);
       }
     }
@@ -253,7 +312,7 @@
       if (p.tool === 'AskUserQuestion' && Array.isArray(p.input.questions)) {
         card.classList.add('ask');
         const picks = new Map(); // soru -> Set(etiket) | serbest metin
-        const send = btn('primary', 'Yanıtla', () => {
+        const send = btn('primary', T('Yanıtla'), () => {
           const answers = {};
           for (const q of p.input.questions) {
             const v = picks.get(q.question);
@@ -268,7 +327,7 @@
           qb.append(el('div', 'qtext', q.question));
           const opts = el('div', 'qopts');
           const other = el('input', 'qother');
-          other.type = 'text'; other.placeholder = 'Başka bir yanıt yaz…'; other.setAttribute('aria-label', 'Başka bir yanıt');
+          other.type = 'text'; other.placeholder = T('Başka bir yanıt yaz…'); other.setAttribute('aria-label', T('Başka bir yanıt'));
           for (const o of q.options || []) {
             const b = btn('qopt');
             b.append(el('b', '', o.label));
@@ -295,23 +354,23 @@
           card.append(qb);
         }
         const row = el('div', 'pbtns');
-        row.append(send, btn('ghost', 'Geç', () => answer({ behavior: 'deny', message: 'Kullanıcı soruyu yanıtlamadan geçti.' })));
+        row.append(send, btn('ghost', T('Geç'), () => answer({ behavior: 'deny', message: 'Kullanıcı soruyu yanıtlamadan geçti.' })));
         card.append(row);
         refresh();
         return card;
       }
 
       const isPlan = p.tool === 'ExitPlanMode';
-      card.append(el('div', 'ptitle', isPlan ? 'Claude bu planı uygulamak istiyor' : `Claude izin istiyor: ${toolName(p.tool)}`));
+      card.append(el('div', 'ptitle', isPlan ? T('Claude bu planı uygulamak istiyor') : T('Claude izin istiyor: {0}', toolName(p.tool))));
       if (p.description && !isPlan) card.append(el('div', 'tnote', short(p.description, 300)));
       card.append(toolDetail(p.tool, p.input));
       const note = el('input', 'qother');
-      note.type = 'text'; note.placeholder = isPlan ? 'Neyi değiştirsin? (reddederken)' : 'Reddederken Claude\'a not (isteğe bağlı)';
-      note.setAttribute('aria-label', 'Reddetme notu');
+      note.type = 'text'; note.placeholder = isPlan ? T('Neyi değiştirsin? (reddederken)') : T('Reddederken Claude\'a not (isteğe bağlı)');
+      note.setAttribute('aria-label', T('Reddetme notu'));
       const row = el('div', 'pbtns');
-      row.append(btn('primary', isPlan ? 'Planı onayla' : 'İzin ver', () => answer({ behavior: 'allow' })));
-      if (p.suggestions && p.suggestions.length && !isPlan) row.append(btn('ghost', 'Hep izin ver', () => answer({ behavior: 'allow', always: true })));
-      row.append(btn('ghost deny', isPlan ? 'Düzeltme iste' : 'Reddet', () => answer({ behavior: 'deny', message: note.value.trim() || undefined })));
+      row.append(btn('primary', isPlan ? T('Planı onayla') : T('İzin ver'), () => answer({ behavior: 'allow' })));
+      if (p.suggestions && p.suggestions.length && !isPlan) row.append(btn('ghost', T('Hep izin ver'), () => answer({ behavior: 'allow', always: true })));
+      row.append(btn('ghost deny', isPlan ? T('Düzeltme iste') : T('Reddet'), () => answer({ behavior: 'deny', message: note.value.trim() || undefined })));
       card.append(note, row);
       return card;
     }
@@ -321,7 +380,7 @@
       endLive();
       const card = permCard(p);
       perms.set(p.request_id, card);
-      add(card);
+      add(card, true);
       setTyping(false);
       scrollDown(true);
     }
@@ -334,7 +393,7 @@
 
     function clear() {
       endLive();
-      tools.clear(); perms.clear();
+      tools.clear(); perms.clear(); group = null;
       inner.textContent = '';
       inner.append(typing);
       typing.hidden = true;
@@ -344,12 +403,13 @@
 
     function loadHistory(entries) {
       for (const m of entries) handle(m, true);
-      for (const t of tools.values()) if (t.st.classList.contains('run')) t.st.className = 'tstatus idle';
+      settleTools();
       scrollDown(true);
     }
 
     function note(text, isError) { add(el('div', 'divider' + (isError ? ' bad' : ''), text)); scrollDown(); }
+    function addNode(node) { endLive(); add(node); setTyping(false); scrollDown(true); }
 
-    return { addUser, handle, addPerm, removePerm, clear, loadHistory, setTyping, note, hasPerms: () => perms.size > 0, scrollDown };
+    return { addUser, handle, addPerm, removePerm, clear, loadHistory, setTyping, note, addNode, hasPerms: () => perms.size > 0, scrollDown };
   };
 })();

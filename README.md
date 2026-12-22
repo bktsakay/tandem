@@ -1,7 +1,13 @@
 # Claude Duo
 
-Claude Code'u **iki ayrı Claude hesabıyla**, aynı bilgisayarda, yan yana kullanmak için masaüstü arayüzü.
+Claude Code'u **birden çok Claude hesabıyla**, aynı bilgisayarda, yan yana kullanmak için masaüstü arayüzü (Windows).
 Terminal görünümü yoktur: solda oturumlar ve hesaplar, ortada sohbet, sağda ortam paneli bulunur.
+
+*A Windows desktop UI for running Claude Code with several Claude accounts side by side. [English summary below.](#english)*
+
+![Claude Duo ekran görüntüsü](docs/ekran.png)
+
+*Görseldeki sohbet örnek verilerle oluşturulmuştur.*
 
 > **Resmi bir Anthropic ürünü değildir.** Claude Duo bağımsız, gayriresmi bir araçtır; Anthropic ile bir bağlantısı
 > yoktur ve Anthropic tarafından desteklenmez. "Claude" ve "Claude Code" Anthropic'in markalarıdır. Bu araç yalnız
@@ -16,66 +22,64 @@ verilen ayar klasörüdür:
 |---|---|
 | Hesap 1 | `~/.claude` (Claude Code'un varsayılanı; değişken verilmez) |
 | Hesap 2 | `~/.claude-hesap2` (`CLAUDE_CONFIG_DIR` yalnız o alt sürece verilir) |
+| Eklediğin her hesap | `~/.claude-hesap3`, `~/.claude-hesap4`, … |
 
-## Nasıl açılır
+## Kurulum
 
-Masaüstündeki **Claude Duo** kısayoluna çift tıkla. Kısayol yoksa ya da klasörü taşıdıysan:
+Gerekenler: **Windows**, [Node.js](https://nodejs.org), [Claude Code](https://claude.com/claude-code) (`claude` komutu) ve Microsoft Edge (ya da Chrome).
 
-```powershell
-npm run kisayol
-```
+1. Depoyu indir (yeşil **Code** düğmesi › **Download ZIP**) ve bir klasöre aç, ya da `git clone` ile al.
+2. Klasördeki **`kur.cmd`** dosyasına çift tıkla. Bağımlılıkları yükler ve masaüstüne **Claude Duo** kısayolunu koyar.
+3. Kısayola çift tıkla.
 
-İlk kurulum (yalnız bir kez, bu klasörde):
-
-```powershell
-npm install
-```
-
-Gerekenler: Node.js, Claude Code (`claude` komutu) ve Microsoft Edge (ya da Chrome).
+Elle kurmak istersen: `npm install`, sonra `npm run kisayol`. Klasörü taşırsan `npm run kisayol`'u yeniden çalıştır.
 
 ## İlk kullanım
 
 1. Sol alttaki hesap satırına tıkla, **Giriş yap**'ı seç. Tarayıcıda Claude'un giriş sayfası açılır;
    orada **Google ile devam et**'i seç. Sayfa bir kod verirse giriş penceresindeki kutuya yapıştırıp Enter'a bas.
-   Bunu iki hesap için birer kez yaparsın.
+   Bunu her hesap için bir kez yaparsın.
 2. **Yeni oturum**'a bas, hesabı ve proje klasörünü seç.
 3. Alttaki kutuya yaz. `Enter` gönderir, `Shift+Enter` yeni satır açar, `Esc` Claude'u durdurur.
 
 ## Neler var
 
 - **Oturumlar (sol):** her oturum bir hesap + bir klasördür; hesap başına istediğin kadar oturum açılır.
-  Oturumlar ve sohbet geçmişi kapatıp açınca geri gelir, sohbet kaldığı yerden sürer.
-  `Ctrl+1…9` ile oturumlar arasında geçilir. Satırdaki `⋯` menüsü: yeni sohbet, klasörü değiştir, kapat.
-- **Hesaplar (sol alt):** giriş durumu, Giriş yap / Hesap değiştir / Çıkış yap.
-- **Sohbet (orta):** yanıtlar akarak gelir; araç çağrıları açılır kartlar, izin soruları
-  "İzin ver / Hep izin ver / Reddet" kartı, Claude'un soruları seçenekli kart olarak görünür.
-- **Görsel gönderme:** kutuya `Ctrl+V` ile yapıştır, sürükle-bırak ya da `+` düğmesi.
-  Görsel geçici klasöre (`%TEMP%\claude-ikili`) PNG olarak kaydedilir, kutunun üstünde önizlemesi ve
-  kaldırma düğmesi çıkar, gönderilince iletinin içine gömülür. Görsel olmayan dosyalar yol olarak eklenir.
-- **Model, efor ve izin kipi:** yazı kutusunun altından seçilir. Efor yalnız Claude Code açılırken verilebildiği
-  için, değiştirdiğinde Claude arka planda aynı sohbete devam ederek yeniden açılır.
-- **Kullanım ve sınırlar:** sol alttaki hesap menüsünden. 5 saatlik ve haftalık sınırın ne kadarının dolduğunu,
-  ne kadar kaldığını ve ne zaman sıfırlanacağını gösterir (Claude Code'un kendi verisi). Aynı menüde
-  claude.ai hesap ayarları sayfasına bağlantı vardır.
-- **Klasör seçimi:** Windows'un kendi klasör penceresi açılır (`scripts/klasor-sec.ps1`); açılamazsa
-  uygulamanın kendi klasör penceresine düşülür.
-- **Ortam paneli (sağ):** klasör, git dalı, hesap, **Remote Control** anahtarı (açılınca bağlantısı görünür),
-  bu sohbette yazılan dosyalar (Çıktılar), git değişiklik sayısı ve arka plan görevleri.
-  Bir arka plan görevine (alt ajana) tıklayınca yazışması panelde açılır.
+  Kapatıp açınca geri gelirler. `Ctrl+1…9` ile geçilir. Satırdaki `⋯` menüsü: yeni sohbet, sohbetler, klasörü değiştir, kapat.
+- **Eski sohbetler:** `⋯` › **Sohbetler**, Claude Code'un o klasör için tuttuğu sohbetleri listeler; birine
+  tıklayınca kaldığı yerden sürer.
+- **Hesaplar (sol alt):** giriş durumu, Giriş yap / Hesap değiştir / Çıkış yap, yeniden adlandırma ve
+  **kullanım halkası** (en dolu sınırın yüzdesi). Sol üstteki ⚙ menüsünden yeni hesap eklenir (en çok 8).
+- **Kullanım ve sınırlar:** hesap menüsünden. 5 saatlik ve haftalık sınırın ne kadarının dolduğunu, ne kadar
+  kaldığını ve ne zaman sıfırlanacağını gösterir (Claude Code'un kendi verisi).
+- **Sınır dolunca öbür hesaba geçiş:** bir hesabın sınırı dolduğunda sohbette bir kart çıkar; tek tıkla aynı
+  klasörde, en boş girişli hesapla yeni bir oturum açılır ve son iletin kutuya taşınır. Sohbet geçmişi hesaplar
+  arasında taşınmaz.
+- **Sohbet (orta):** yanıtlar akarak gelir. Art arda gelen araç çağrıları tek satırda toplanır
+  ("2 dosya düzenlendi, 3 komut çalıştı"), tıklayınca açılır. İzin soruları "İzin ver / Hep izin ver / Reddet"
+  kartı, Claude'un soruları seçenekli kart olarak görünür.
+- **Yazı kutusu:** `/` yazınca Claude Code'un komutları, `@` yazınca klasördeki dosyalar önerilir.
+  Model, efor ve izin kipi kutunun altından seçilir.
+- **Görsel gönderme:** kutuya `Ctrl+V` ile yapıştır, sürükle-bırak ya da `+` düğmesi. Görsel geçici klasöre
+  (`%TEMP%\claude-ikili`) PNG olarak kaydedilir, önizlemesi çıkar ve iletinin içine gömülür.
+- **Ortam paneli (sağ):** klasör, git dalı, hesap, bağlam doluluğu, **Remote Control** anahtarı, bu sohbette
+  yazılan dosyalar (tıklayınca **farkı** açılır), git değişiklik sayısı ve arka plan görevleri (tıklayınca
+  alt ajanın yazışması açılır).
+- **Bildirimler:** ⚙ menüsünden açılır. Pencere arkadayken iş bitince ya da izin beklenince Windows bildirimi gelir.
+- **Dil:** ⚙ menüsünden Türkçe / English.
 
 ## Bilinmesi gerekenler
 
 - **Neden Electron değil:** Windows Akıllı Uygulama Denetimi açık olan bilgisayarlarda imzasız
   `electron.exe` engelleniyor (resmi Electron sürümleri imzasız). Bu yüzden uygulama, kurulu Node.js
   ile çalışan küçük bir yerel sunucu ve Edge'in "uygulama penceresi"nden oluşur; ikisi de imzalıdır.
-  Aynı nedenle tek dosyalık kurulum `.exe`'si üretilemez (imzasız olacağı için engellenir).
-- **Üstteki pencere çubuğu:** pencereyi Edge çizdiği için küçült/büyüt/kapat düğmeleri ayrı bir şeritte
-  durur. İstersen pencerenin `⋯` menüsünden "Uygulamalar › Bu siteyi uygulama olarak yükle" deyip başlık
-  çubuğundaki `^` düğmesiyle "pencere denetimleri içerikte" kipini açmayı deneyebilirsin; sayfa buna
-  hazırlandı ama bu yol denenmedi.
+  Aynı nedenle tek dosyalık kurulum `.exe`'si yoktur.
+- **Üstteki pencere çubuğu:** pencereyi Edge çizdiği için küçült/büyüt/kapat düğmeleri ayrı bir şeritte durur.
+- **Efor** yalnız Claude Code açılırken verilebildiği için, değiştirdiğinde Claude arka planda aynı sohbete
+  devam ederek yeniden açılır.
 - **Güvenlik:** sunucu yalnız `127.0.0.1`'i dinler; her açılışta üretilen belirteç olmadan gelen
   istekleri reddeder. Pencere kapanınca sunucu ve çalışan Claude süreçleri de kapanır.
-- **Veriler:** oturum listesi ve sohbet geçmişi `~/.claude-ikili` klasöründedir. Pencere için ayrı bir
+- **Veriler:** hesap listesi, oturumlar ve sohbet geçmişi `~/.claude-ikili` klasöründedir. Pencere için ayrı bir
   Edge profili kullanılır (`~/.claude-ikili/pencere-profili`); kendi Edge profiline dokunulmaz.
 - **Ctrl+W** pencereyi kapatır; Claude çalışırken tarayıcı onay sorar.
 
@@ -87,13 +91,45 @@ npm start
 
 | Dosya | İş |
 |---|---|
-| `src/server.js` | Yerel sunucu: sayfa, API, WebSocket, pencereyi açma, giriş penceresinin PTY'si |
+| `src/server.js` | Yerel sunucu: sayfa, API, WebSocket, hesaplar, pencereyi açma, giriş penceresinin PTY'si |
 | `src/claude.js` | `claude`'u sohbet kipinde (stream-json) çalıştırma, izin ve denetim iletileri |
-| `src/renderer/app.js` | Kabuk: oturumlar, hesaplar, ortam paneli, yazı kutusu |
-| `src/renderer/chat.js` | Sohbet görünümü: balonlar, araç kartları, izin ve soru kartları |
-| `src/renderer/md.js` | Markdown çizici |
-| `scripts/kisayol-olustur.ps1` | Masaüstü kısayolu |
-| `scripts/klasor-sec.ps1` | Windows'un klasör seçme penceresi |
+| `src/project.js` | Git özeti ve farkı, dosya arama, Claude Code'un eski sohbet kayıtlarını okuma |
+| `src/renderer/core.js` | Ortak durum, yardımcılar, simgeler, menü, dil |
+| `src/renderer/sessions.js` | Oturum yaşam döngüsü, sınır dolunca geçiş |
+| `src/renderer/composer.js` | Yazı kutusu, ekler, `/` ve `@` önerileri, model/efor/izin menüleri |
+| `src/renderer/side.js` | Sol çubuk, hesaplar, kullanım halkaları, ayarlar |
+| `src/renderer/ctx.js` | Sağ panel, görev ve fark ayrıntısı |
+| `src/renderer/dialogs.js` | Giriş, klasör, kullanım ve sohbetler pencereleri |
+| `src/renderer/chat.js`, `md.js` | Sohbet görünümü ve Markdown çizici |
+| `src/renderer/i18n.js` | İngilizce karşılıklar |
+| `scripts/` | Masaüstü kısayolu ve Windows klasör penceresi betikleri |
+
+## English
+
+Claude Duo is an unofficial Windows desktop UI for [Claude Code](https://claude.com/claude-code). It lets you use
+several Claude accounts on the same computer, side by side, in a chat-style window instead of a terminal.
+
+It runs the official `claude` CLI underneath and never handles your credentials: sign-in and sign-out go through
+Claude Code's own `claude auth login` / `logout`. Accounts are separated only by the `CLAUDE_CONFIG_DIR` given to
+each child process (`~/.claude`, `~/.claude-hesap2`, …).
+
+**Not an Anthropic product.** "Claude" and "Claude Code" are trademarks of Anthropic.
+
+**Install:** you need Windows, Node.js, Claude Code and Microsoft Edge (or Chrome). Download the repository,
+double-click `kur.cmd`, then open the **Claude Duo** shortcut on your desktop. Switch the interface to English from
+the ⚙ menu at the top left.
+
+**Features:** sessions per account and folder; returning to earlier conversations; usage and limits per account with
+reset times; one-click switch to another account when a limit is reached; streamed replies with grouped tool calls,
+permission and question cards; `/` command and `@` file suggestions; image paste and drag-and-drop; model, effort and
+permission mode pickers; Remote Control toggle; file diffs and subagent transcripts in the side panel; Windows
+notifications.
+
+**Why not Electron:** unsigned `electron.exe` is blocked on machines with Windows Smart App Control, so the app is a
+small local Node.js server plus an Edge app window. The server listens on `127.0.0.1` only and rejects requests
+without the per-launch token.
+
+Some server-side error messages are Turkish only.
 
 ## Lisans
 

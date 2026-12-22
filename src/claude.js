@@ -82,6 +82,7 @@ class Chat {
     this.proc = null; this.buf = '';
     this.busy = false; this.model = null; this.mode = 'default'; this.models = [];
     this.rc = { state: 'off', url: '', detail: '' };
+    this.commands = [];       // eğik çizgi komutları (CLI bildirir)
     this.perms = new Map();   // request_id -> can_use_tool isteği
     this.waiting = new Map(); // bizim gönderdiğimiz denetim istekleri
     this.seq = 0;
@@ -146,6 +147,7 @@ class Chat {
       this.emitState();
     });
     this.request({ subtype: 'initialize', hooks: null }).then((r) => {
+      if (Array.isArray(r.commands)) this.commands = r.commands.map((c) => ({ name: c.name, desc: String(c.description || '').slice(0, 160), hint: c.argumentHint || '' }));
       if (Array.isArray(r.models)) this.models = r.models.map((m) => ({ value: m.value, name: m.displayName, desc: m.description, efforts: m.supportsEffort ? (m.supportedEffortLevels || []) : [] }));
       if (r.current_permission_mode) this.mode = r.current_permission_mode;
       this.emitState();
