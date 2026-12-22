@@ -1,5 +1,5 @@
 'use strict';
-/* global el, T, locale */
+/* global el, T, locale, pct */
 // Kullanım geçmişi grafiği (kullanım penceresinde): son 7 günde 5 saatlik ve haftalık sınırın doluluk yüzdesi.
 // İki ölçü de aynı birimde (%), tek eksende iki çizgi. Değerler gösterge satırında, imleçle ve tablo görünümünde de okunur.
 
@@ -28,7 +28,7 @@ function usageChart(points) {
   for (const s of series) {
     const last = [...points].reverse().find((p) => p[s.key] != null);
     const item = el('span', 'vizkey');
-    item.append(el('i', s.cls), el('b', '', '%' + last[s.key]), el('span', '', s.name));
+    item.append(el('i', s.cls), el('b', '', pct(last[s.key])), el('span', '', s.name));
     legend.append(item);
   }
   root.append(legend);
@@ -38,7 +38,7 @@ function usageChart(points) {
   // Izgara ve eksen yazıları (geri planda, ince).
   for (const v of [0, 50, 100]) {
     svg.append(svgEl('line', { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), class: 'vizgrid' }));
-    const tx = svgEl('text', { x: m.l - 6, y: y(v) + 3.5, class: 'vizaxis', 'text-anchor': 'end' }); tx.textContent = '%' + v; svg.append(tx);
+    const tx = svgEl('text', { x: m.l - 6, y: y(v) + 3.5, class: 'vizaxis', 'text-anchor': 'end' }); tx.textContent = pct(v); svg.append(tx);
   }
   const day = new Date(t0); day.setHours(24, 0, 0, 0);
   for (let d = day.getTime(); d < now; d += 864e5) {
@@ -77,7 +77,7 @@ function usageChart(points) {
       if (v == null) return;
       marks[i].setAttribute('cx', cx); marks[i].setAttribute('cy', y(v));
       const row = el('div', 'tiprow');
-      row.append(el('i', s.cls), el('b', '', '%' + v), el('span', '', s.name));
+      row.append(el('i', s.cls), el('b', '', pct(v)), el('span', '', s.name));
       tip.append(row);
     });
     tip.hidden = false;
@@ -98,7 +98,7 @@ function usageChart(points) {
   const head = el('tr'); head.append(el('th', '', T('Zaman')), ...series.map((s) => el('th', '', s.name)));
   table.append(head);
   for (const p of [...visible].reverse().slice(0, 60)) {
-    const tr = el('tr'); tr.append(el('td', '', fmtTime(p.at)), ...series.map((s) => el('td', '', p[s.key] == null ? '–' : '%' + p[s.key])));
+    const tr = el('tr'); tr.append(el('td', '', fmtTime(p.at)), ...series.map((s) => el('td', '', p[s.key] == null ? '–' : pct(p[s.key]))));
     table.append(tr);
   }
   details.append(table);

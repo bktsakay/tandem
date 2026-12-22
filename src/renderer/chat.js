@@ -330,6 +330,8 @@
             if (!b.text || !b.text.trim()) { endLive(''); continue; }
             if (isError) { endLive(); addText(b.text, true, m.error === 'authentication_failed'); }
             else if (!endLive(b.text)) addText(b.text);
+            // Metin bitti ama tur sürüyorsa gösterge "Yazıyor"da kalmasın.
+            if (!replay && !isError) setTyping(true, T('Düşünüyor'));
           } else if (b.type === 'tool_use') {
             endLive();
             addTool(b.id, b.name, b.input);
@@ -362,7 +364,9 @@
         turnCard();
         if (hooks.onTurnEnd) hooks.onTurnEnd(!!replay);
         if (m.subtype && m.subtype !== 'success' && m.is_error) addText(m.result || T('Tur bir hatayla bitti ({0}).', m.subtype), true);
-        const took = m.duration_ms > 1500 ? (m.duration_ms / 1000).toFixed(m.duration_ms < 10000 ? 1 : 0).replace('.', ',') + ' ' + T('sn') : '';
+        // Ondalık ayırıcı dile göre: Türkçede virgül, İngilizcede nokta.
+        const secs = (m.duration_ms / 1000).toFixed(m.duration_ms < 10000 ? 1 : 0);
+        const took = m.duration_ms > 1500 ? (document.documentElement.lang === 'en' ? secs : secs.replace('.', ',')) + ' ' + T('sn') : '';
         const meta = [fmtClock(m.ts), took].filter(Boolean).join('  ·  ');
         if (meta) add(el('div', 'turnmeta', meta));
         if (!replay) setTyping(false);

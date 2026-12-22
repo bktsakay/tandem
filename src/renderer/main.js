@@ -98,6 +98,8 @@ async function main() {
   A.recents = init.recents;
   A.homeDir = init.home;
   A.settings = init.settings || A.settings;
+  // Dil hiç seçilmediyse sistem diline bakılır: Türkçe ise Türkçe, değilse İngilizce.
+  if (A.settings.lang !== 'tr' && A.settings.lang !== 'en') A.settings.lang = String(navigator.language || '').toLowerCase().startsWith('tr') ? 'tr' : 'en';
   A.openers = init.openers || [];
   A.prompts = init.prompts || []; A.projects = init.projects || {};
   A.usage = { ...(init.usage || {}) }; // son okunan sınırlar: halkalar açılışta hemen görünür, arkada tazelenir

@@ -37,10 +37,10 @@
     const wrap = el('div', 'codeblock');
     const head = el('div', 'codehead');
     head.append(el('span', '', lang || 'kod'));
-    const copy = el('button', 'copy', 'Kopyala');
+    const copy = el('button', 'copy', T('Kopyala'));
     copy.type = 'button';
     copy.addEventListener('click', () => {
-      navigator.clipboard.writeText(code).then(() => { copy.textContent = 'Kopyalandı'; setTimeout(() => { copy.textContent = 'Kopyala'; }, 1400); });
+      navigator.clipboard.writeText(code).then(() => { copy.textContent = T('Kopyalandı'); setTimeout(() => { copy.textContent = T('Kopyala'); }, 1400); });
     });
     head.append(copy);
     const pre = el('pre');

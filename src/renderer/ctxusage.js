@@ -31,7 +31,7 @@ async function openContext() {
 
   // Özet ve yığılmış çubuk.
   const head = el('div', 'cxhead');
-  head.append(el('b', '', `%${r.percentage}`), el('span', '', T('{0} / {1} belirteç dolu', ctxNum(r.total), ctxNum(max))));
+  head.append(el('b', '', pct(r.percentage)), el('span', '', T('{0} / {1} belirteç dolu', ctxNum(r.total), ctxNum(max))));
   box.append(head);
   const bar = el('div', 'cxbar');
   used.forEach((c, i) => {
@@ -49,7 +49,7 @@ async function openContext() {
   const row = (color, name, tokens, dim) => {
     const x = el('div', 'cxrow' + (dim ? ' dim' : ''));
     const dot = el('span', 'cxdot'); if (color) dot.style.background = color; else dot.classList.add('none');
-    x.append(dot, el('span', 'cxname', name), el('span', 'cxtok', ctxNum(tokens)), el('span', 'cxpct', '%' + ((tokens / max) * 100).toFixed(tokens / max < 0.1 ? 1 : 0).replace('.', ',')));
+    x.append(dot, el('span', 'cxname', name), el('span', 'cxtok', ctxNum(tokens)), el('span', 'cxpct', pct(((tokens / max) * 100).toFixed(tokens / max < 0.1 ? 1 : 0).replace('.', locale() === 'tr-TR' ? ',' : '.'))));
     return x;
   };
   used.forEach((c, i) => list.append(row(c.name === 'Autocompact buffer' ? 'var(--faint)' : CTX_COLORS[i % CTX_COLORS.length], ctxName(c.name), c.tokens)));

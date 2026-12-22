@@ -334,7 +334,7 @@ function renderAccounts() {
   const rg = usageRing(aid);
   ring.append(rg);
   ring.title = a.loggedIn ? (rg.title || T('Kullanım ve sınırlar')) : T('Giriş yap');
-  ring.setAttribute('aria-label', T('Kullanım ve sınırlar') + (p ? ` (%${p.pct})` : ''));
+  ring.setAttribute('aria-label', T('Kullanım ve sınırlar') + (p ? ` (${pct(p.pct)})` : ''));
   rg.removeAttribute('title');
   const bar = el('div', 'acctbar');
   bar.append(row, ring);
@@ -373,7 +373,7 @@ function accountMenu(anchor) {
     const p = usagePeak(A.usage[id]);
     const au = A.auth[id] || {};
     const wait = id === aid ? 0 : waitingElsewhere(id);
-    items.push({ label: x.label, sub: au.loggedIn ? (au.email || T('giriş yapıldı')) : T('giriş yapılmadı'), checked: id === aid, right: (wait ? `● ${wait}   ` : '') + (p ? `%${p.pct}` : ''), onClick: () => selectAccount(id) });
+    items.push({ label: x.label, sub: au.loggedIn ? (au.email || T('giriş yapıldı')) : T('giriş yapılmadı'), checked: id === aid, right: (wait ? `● ${wait}   ` : '') + (p ? pct(p.pct) : ''), onClick: () => selectAccount(id) });
   }
   items.push({ label: T('Hesap ekle'), sub: T('Kendi ayar klasörüyle yeni bir hesap yuvası'), onClick: addAccount });
   items.push('hr', { head: acc.label + (a.loggedIn && a.plan ? ` · ${a.plan}` : '') });

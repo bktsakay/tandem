@@ -76,7 +76,7 @@ function loadStore() {
   store.prompts = (Array.isArray(raw.prompts) ? raw.prompts : []).filter((x) => x && typeof x.name === 'string' && typeof x.text === 'string').slice(0, 100);
   const rs = raw.settings || {};
   store.settings = {
-    lang: rs.lang === 'en' ? 'en' : 'tr', notify: !!rs.notify, account: ACCOUNTS[rs.account] ? rs.account : null,
+    lang: rs.lang === 'en' || rs.lang === 'tr' ? rs.lang : null, notify: !!rs.notify, // null: henüz seçilmedi, arayüz sistem diline göre karar verir account: ACCOUNTS[rs.account] ? rs.account : null,
     sendKey: rs.sendKey === 'ctrlEnter' ? 'ctrlEnter' : 'enter', zoom: [90, 100, 110, 125].includes(rs.zoom) ? rs.zoom : 100, confirmClose: rs.confirmClose !== false,
     theme: ['dark', 'light', 'system'].includes(rs.theme) ? rs.theme : 'dark', chatWidth: ['narrow', 'normal', 'wide', 'full'].includes(rs.chatWidth) ? rs.chatWidth : 'normal',
     groupByProject: rs.groupByProject !== false, showCodeConvs: rs.showCodeConvs !== false, useDesktopIndex: rs.useDesktopIndex === true, checkUpdates: rs.checkUpdates !== false,

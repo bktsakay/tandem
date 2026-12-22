@@ -47,7 +47,7 @@ function renderCtx() {
   if (s.proj.instructions) c1.append(crow('book', T('Talimatlar'), { sub: 'CLAUDE.md', onClick: () => ikili.openFile(s.sid, s.proj.instructions), title: s.proj.instructions + '\n' + T('Düzenleyicide aç') }));
   else c1.append(crow('book', T('Talimatlar'), { sub: T('yok'), onClick: () => toast(T('Bu klasörde CLAUDE.md yok. Kutuya /init yazarak oluşturabilirsin.')) }));
   if (s.proj.memory) c1.append(crow('brain', T('Bellek'), { onClick: () => ikili.openFolder(s.proj.memory), title: s.proj.memory + '\n' + T('Klasörü aç') }));
-  if (s.ctxUse) c1.append(crow('gauge', T('Bağlam'), { right: `%${s.ctxUse.percentage} · ${num(s.ctxUse.total)} / ${num(s.ctxUse.max)} B`, onClick: () => openContext(), title: T('Bağlamın neyle dolduğunu göster') }));
+  if (s.ctxUse) c1.append(crow('gauge', T('Bağlam'), { right: `${pct(s.ctxUse.percentage)} · ${num(s.ctxUse.total)} / ${num(s.ctxUse.max)} ${T('B')}`, onClick: () => openContext(), title: T('Bağlamın neyle dolduğunu göster') }));
   const rc = s.st.rc || { state: 'off' };
   const on = rc.state === 'on';
   const sw = btn('switch', null, async () => {

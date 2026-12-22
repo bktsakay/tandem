@@ -37,9 +37,14 @@ const baseName = (p) => (p || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() ||
 // ---------- dil ----------
 // Metinler kodda Türkçe yazılır; İngilizce seçiliyse i18n.js'teki karşılığı kullanılır.
 const T = (s, ...args) => {
-  const base = (A.settings.lang === 'en' && typeof EN !== 'undefined' && EN[s]) || s;
-  return args.length ? base.replace(/\{(\d)\}/g, (m, i) => (args[i] == null ? '' : args[i])) : base;
+  const en = A.settings.lang === 'en';
+  const base = (en && typeof EN !== 'undefined' && EN[s]) || s;
+  const text = args.length ? base.replace(/\{(\d)\}/g, (m, i) => (args[i] == null ? '' : args[i])) : base;
+  // İngilizce çoğul: "3 file(s)" -> "3 files", "1 file(s)" -> "1 file", "2 search(es)" -> "2 searches".
+  return en && text.includes('(') ? text.replace(/\b(\d[\d.,]*) ([A-Za-z-]+)\((e?s)\)/g, (m, n, w, suf) => `${n} ${w}${n === '1' ? '' : suf}`) : text;
 };
+// Yüzde yazımı dile göre: Türkçede "%12", İngilizcede "12%".
+const pct = (n) => (A.settings.lang === 'en' ? `${n}%` : `%${n}`);
 // Sayfadaki sabit metinleri (index.html) çevirir.
 function translateDom(root) {
   if (A.settings.lang !== 'en') return;
