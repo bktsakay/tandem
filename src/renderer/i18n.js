@@ -739,6 +739,7 @@ const EN = {
   'PNG değil': 'Not a PNG',
   'PowerShell bulunamadı': 'PowerShell was not found',
   'Sohbet kaydı bulunamadı.': 'Conversation record not found.',
+  'Bu sohbet başka bir hesabın oturumunda açık.': 'This conversation is open in another account's session.',
   'Terminal açılamadı: ': 'Could not open the terminal: ',
   'Varsayılan hesap kaldırılamaz.': 'The default account cannot be removed.',
   'Yerelde kaydedilmemiş ya da gönderilmemiş değişiklik var; güncelleme elle yapılmalı (git pull).': 'There are local uncommitted or unpushed changes; update by hand (git pull).',

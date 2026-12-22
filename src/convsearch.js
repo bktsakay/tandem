@@ -56,7 +56,7 @@ async function searchConversations(configDir, items, query, budgetMs = 12000) {
     if (Date.now() > deadline || results.length >= 60) break;
     const r = await searchFile(project.recordFile(configDir, c.cwd, c.id), needle, deadline);
     scanned++;
-    if (r) results.push({ id: c.id, cwd: c.cwd, title: c.title, mtime: c.mtime, exists: c.exists, own: c.own, openSid: c.openSid || null, starred: !!c.starred, hits: r.hits, snippet: r.snippet, role: r.role });
+    if (r) results.push({ id: c.id, cwd: c.cwd, title: c.title, mtime: c.mtime, exists: c.exists, own: c.own, openSid: c.openSid || null, openElsewhere: c.openElsewhere || null, starred: !!c.starred, hits: r.hits, snippet: r.snippet, role: r.role });
   }
   return { ok: true, results, partial: scanned < items.length, scanned, total: items.length };
 }

@@ -72,6 +72,7 @@ function renderAllConversations() {
 async function openOldConversation(c, aid) {
   closeAllConversations();
   if (c.openSid && A.sess.has(c.openSid)) { activate(c.openSid); return; }
+  if (c.openElsewhere && A.sess.has(c.openElsewhere)) { activate(c.openElsewhere); toast(T('Bu sohbet başka bir hesabın oturumunda açık.')); return; }
   // Başka hesaba ait bir sohbet pencereden bilerek açıldıysa kendiliğinden kaldırılmaz; gizlenmiş bir sohbet yeniden açılabilir.
   if (c.own === 'no') lsAdd('duo.allowForeign', c.id);
   const s = await newSession(aid, c.cwd);

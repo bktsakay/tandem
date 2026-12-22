@@ -58,6 +58,8 @@ function buildAccounts() {
   ACCOUNTS = Object.fromEntries(store.accounts.map((a, i) => [a.id, {
     label: a.label, configDir: a.configDir || null, shownDir: a.configDir || path.join(HOME, '.claude'), color: a.color || COLORS[i % COLORS.length], chatInDefault: !!a.chatInDefault,
   }]));
+  // Sohbet kayıtları hesaplar arasında ortak klasörde durur (bkz. project.shareProjects). Testte kapatılır.
+  if (process.env.CLAUDE_IKILI_SHARE !== '0') for (const a of Object.values(ACCOUNTS)) project.shareProjects(a.configDir);
 }
 const publicAccounts = () => Object.fromEntries(Object.entries(ACCOUNTS).map(([id, a]) => [id, { label: a.label, configDir: a.shownDir, color: a.color, isDefault: !a.configDir, chatInDefault: !!a.chatInDefault }]));
 
@@ -497,6 +499,8 @@ async function api(p, body) {
     case '/api/resume': { // eski bir sohbete dön
       const meta = findSession(sid);
       if (!meta) return { ok: false, error: 'Oturum bulunamadı.' };
+      // Kayıtlar hesaplar arasında ortak: aynı sohbete iki hesaptan birden yazılırsa kayıt karışır.
+      if (store.sessions.some((x) => x.sid !== sid && x.account !== meta.account && x.claudeId && x.claudeId === String(body.id || ''))) return { ok: false, error: 'Bu sohbet başka bir hesabın oturumunda açık.' };
       const entries = project.loadConversation(ACCOUNTS[meta.account].configDir, meta.cwd, String(body.id || ''), slimToolResults);
       if (!entries) return { ok: false, error: 'Sohbet kaydı bulunamadı.' };
       dropChat(sid);

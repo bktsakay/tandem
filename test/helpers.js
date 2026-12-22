@@ -19,7 +19,7 @@ async function startApp(opts = {}) {
   if (opts.store) fs.writeFileSync(path.join(data, 'ayarlar.json'), JSON.stringify(opts.store));
   for (const id of opts.loggedIn || ['a1', 'a2']) fs.writeFileSync(path.join(state, 'fake-login-' + id), '1');
   const env = {
-    ...process.env, CLAUDE_IKILI_DATA: data, FAKE_CLAUDE_STATE: state,
+    ...process.env, CLAUDE_IKILI_SHARE: '0', CLAUDE_IKILI_DATA: data, FAKE_CLAUDE_STATE: state,
     CLAUDE_IKILI_CMD: JSON.stringify([process.execPath, path.join(__dirname, 'fake-claude.js')]), ...(opts.env || {}),
   };
   const proc = spawn(process.execPath, [path.join(ROOT, 'src', 'server.js'), '--pencere-yok'], { env, stdio: ['ignore', 'pipe', 'pipe'] });

@@ -102,6 +102,15 @@ test('eski sohbetler listelenir, açılan oturum kaydı sürdürür ve silinince
   await app.post('/api/send', { sid: session.sid, text: 'devam' });
   const ev = await app.waitFor((m) => m.t === 'ev' && m.id === session.sid && m.m.type === 'assistant' && JSON.stringify(m.m).includes('Devam edilen sohbet'));
   assert.ok(JSON.stringify(ev.m).includes(uuid(7)));
+  // Kayıtlar hesaplar arasında ortak olabilir: başka hesabın oturumunda açık sohbet ikinci kez açılmaz, listede işaretlenir.
+  const other = (await app.post('/api/new', { account: 'a2', cwd })).session;
+  const refused = await app.post('/api/resume', { sid: other.sid, id: uuid(7) });
+  assert.equal(refused.ok, false);
+  assert.match(refused.error, /başka bir hesabın/);
+  writeRecord(path.join(dir, 'cfg2'), cwd, uuid(7), { entry: 'sdk-cli' });
+  const seen = await app.get('/api/conv/all?account=a2');
+  assert.equal(seen.items[0].openSid, null);
+  assert.equal(seen.items[0].openElsewhere, session.sid);
   const closed = await app.post('/api/close', { sid: session.sid });
   assert.equal(closed.claudeId, uuid(7));
 });

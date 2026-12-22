@@ -32,13 +32,15 @@ module.exports = function createSettingsApi(ctx) {
       if (!acc) return { ok: false, error: 'Bilinmeyen hesap.' };
       // Tandem'de zaten açık olan sohbetler işaretlenir.
       const open = new Map(ctx.sessions().filter((m) => m.account === id && m.claudeId).map((m) => [m.claudeId, m.sid]));
+      // Kayıtlar ortak klasörde durduğundan sohbet başka bir hesabın oturumunda da açık olabilir.
+      const elsewhere = new Map(ctx.sessions().filter((m) => m.account !== id && m.claudeId).map((m) => [m.claudeId, m.sid]));
       const all = await project.listAllConversations(acc.configDir);
       // known: girişli hesabın kimliği okunabildi; o zaman başka hesapların sohbetleri ayrılabilir.
       // İsteğe bağlı: Claude masaüstü uygulamasının oturum dizini hesabı kesinleştirir, adı, sabitlemeyi ve arşivi verir.
       const desk = ctx.settings().useDesktopIndex ? await readDesktopIndex() : null;
       const items = all.items.map((c) => {
         const d = desk && desk.get(c.id);
-        const item = { ...c, openSid: open.get(c.id) || null };
+        const item = { ...c, openSid: open.get(c.id) || null, openElsewhere: elsewhere.get(c.id) || null };
         if (d) {
           if (all.me) item.own = d.account === all.me ? 'yes' : 'no';
           if (d.title) item.title = d.title;

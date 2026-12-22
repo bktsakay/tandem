@@ -25,6 +25,13 @@ The only thing that separates one account from another is the config folder hand
 | Account 2 | `~/.claude-hesap2` (`CLAUDE_CONFIG_DIR` is set for that process only) |
 | Every account you add | `~/.claude-hesap3`, `~/.claude-hesap4`, … |
 
+Conversation records are the one thing the accounts share: each extra account's `projects` folder is a link (junction) to
+`~/.claude/projects`. A conversation an account started in the Claude desktop app or with plain `claude` therefore shows up
+in that account's Tandem sessions too and continues in the same file. Each list still shows only the conversations of its
+own account, and a conversation that is open in one account's session cannot be opened in another's at the same time.
+Records that were already in an account's folder are moved into the shared one; nothing is overwritten (a file whose name
+is already taken stays behind in `projects.eski`).
+
 ## Install
 
 You need **Windows 10 or 11**, [Node.js](https://nodejs.org) and [Claude Code](https://claude.com/claude-code) (the `claude` command).

@@ -153,6 +153,28 @@ function accountUuidOf(configDir) {
   } catch { return ''; }
 }
 
+const dirKey = (cwd) => cwd.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase();
+const OWNER_RX = /"ownerAccountUuid":"([^"]+)"|"type":"session-owner","accountUuid":"([^"]+)"/g;
+// Kaydın [from, to) aralığında, sondan başa doğru, yazan hesabın son geçtiği yeri arar (metne çevirmeden, parça parça).
+// Hiç yazmıyorsa aralığın tamamı okunur; çok büyük kayıtlarda tarama SCAN_MAX baytta bırakılır.
+const SCAN_MAX = 512 * 1024 * 1024;
+async function scanOwner(file, from, to) {
+  const STEP = 8 * 1024 * 1024; const KEEP = 256; // parça sınırına denk gelen alan kaçmasın
+  const needles = [Buffer.from('"ownerAccountUuid":"'), Buffer.from('"type":"session-owner","accountUuid":"')];
+  const fh = await fs.promises.open(file, 'r');
+  try {
+    const buf = Buffer.alloc(STEP + KEEP);
+    for (let end = to, done = 0; end > from && done < SCAN_MAX; end -= STEP, done += STEP) {
+      const start = Math.max(from, end - STEP);
+      const { bytesRead } = await fh.read(buf, 0, Math.min(end - start + KEEP, buf.length), start);
+      const part = buf.subarray(0, bytesRead);
+      const at = Math.max(...needles.map((n) => part.lastIndexOf(n)));
+      if (at >= 0) { OWNER_RX.lastIndex = 0; const m = OWNER_RX.exec(part.subarray(at, at + KEEP).toString('utf8')); if (m) return m[1] || m[2]; }
+    }
+  } finally { await fh.close(); }
+  return '';
+}
+
 // Bir sohbet kaydından liste için gerekenler: klasör, ad, kaydı oluşturan hesap ve hangi uygulamadan açıldığı.
 // Dosya değişmedikçe yeniden okunmaz.
 const convCache = new Map(); // dosya|boyut|değişiklik zamanı -> bilgi
@@ -161,16 +183,40 @@ async function conversationInfo(file, size, mtime) {
   if (convCache.has(key)) return convCache.get(key);
   const info = { cwd: '', title: '', owner: '', entry: '' };
   try {
-    const head = await readChunkA(file, 0, 64 * 1024);
-    const m = /"cwd":("(?:[^"\\]|\\.)*")/.exec(head);
-    if (m) info.cwd = JSON.parse(m[1]);
+    const HEAD = 64 * 1024; const TAIL = 256 * 1024; const WIDE = 2 * 1024 * 1024;
+    const head = await readChunkA(file, 0, HEAD);
+    const tail = size > HEAD ? await readChunkA(file, Math.max(0, size - TAIL), TAIL) : head;
+    let wide = null; // baştan 2 MB: yalnız gerekirse okunur
+    const wideHead = async () => { if (wide === null) wide = size > HEAD ? await readChunkA(file, 0, WIDE) : head; return wide; };
+    // Klasör: kayıt hangi klasörün dizininde duruyorsa o klasörün yolu aranır. Kaydın ilk "cwd" alanı her zaman o değildir:
+    // ilk satırlar uzunsa alan ilk 64 KB'tan sonra gelir; klasör taşındıysa ya da sohbet sırasında alt klasöre geçildiyse
+    // baştaki yol başkadır. Bu yüzden baş, son ve gerekirse daha geniş baş bölümündeki yollardan dizine uyanı seçilir.
+    const dir = path.basename(path.dirname(file)).toLowerCase();
+    let first = '';
+    const pick = (text) => {
+      for (const m of text.matchAll(/"cwd":("(?:[^"\\]|\\.)*")/g)) {
+        let c; try { c = JSON.parse(m[1]); } catch { continue; }
+        if (typeof c !== 'string' || !c) continue;
+        if (!first) first = c;
+        if (dirKey(c) === dir) return c;
+      }
+      return '';
+    };
+    info.cwd = pick(head) || pick(tail) || (size > HEAD ? pick(await wideHead()) : '');
+    // Hâlâ yoksa kaydın kalanı sondan başa, parça parça aranır (en çok 64 MB).
+    const STEP = 4 * 1024 * 1024;
+    for (let end = size - TAIL, done = 0; !info.cwd && end > WIDE && done < 16; end -= STEP, done++) {
+      const start = Math.max(WIDE, end - STEP);
+      info.cwd = pick(await readChunkA(file, start, end - start + 8192)); // parça sınırındaki alan kaçmasın
+    }
+    if (!info.cwd) info.cwd = first;
     const e = /"entrypoint":"([^"]+)"/.exec(head);
     if (e) info.entry = e[1];
     // Aynı ayar klasörünü birden çok hesap kullanmış olabilir (ör. Claude masaüstü uygulaması başka hesapla açıkken).
-    // Kaydı oluşturan hesap "ownerAccountUuid" alanında yazar; çoğunlukla dosyanın sonuna yakındır.
-    const own = /"ownerAccountUuid":"([^"]+)"/;
-    const o = own.exec(await readChunkA(file, Math.max(0, size - 256 * 1024), 256 * 1024)) || (size > 64 * 1024 ? own.exec(await readChunkA(file, 0, 2 * 1024 * 1024)) : own.exec(head));
-    if (o) info.owner = o[1];
+    // Kaydı yazan hesap "ownerAccountUuid" alanında ya da "session-owner" satırında durur; en son yazan geçerlidir.
+    // Çoğunlukla dosyanın sonuna yakındır; orada ve başta yoksa dosyanın kalanı sondan başa taranır.
+    const lastOwner = (text) => { const all = [...text.matchAll(OWNER_RX)]; const m = all[all.length - 1]; return m ? (m[1] || m[2]) : ''; };
+    info.owner = lastOwner(tail) || lastOwner(await wideHead()) || (size > WIDE + TAIL ? await scanOwner(file, WIDE, size - TAIL) : '');
   } catch { /* okunamadı */ }
   info.title = await conversationTitle(file, size);
   if (convCache.size > 4000) convCache.clear();
@@ -207,11 +253,57 @@ async function listAllConversations(configDir, limit = 400) {
   for (let i = 0; i < top.length; i++) {
     const f = top[i]; const info = infos[i];
     // Kayıt başka bir klasörün dizininde duruyorsa oradan devam edilemez; listelenmez.
-    if (!info.cwd || info.cwd.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase() !== f.dir.toLowerCase()) continue;
+    if (!info.cwd || dirKey(info.cwd) !== f.dir.toLowerCase()) continue;
     const own = info.owner ? (me ? (info.owner === me ? 'yes' : 'no') : 'unknown') : (/cli/.test(info.entry) ? 'cli' : 'unknown');
     items.push({ id: f.id, cwd: info.cwd, mtime: f.mtime, title: info.title, exists: isDirSafe(info.cwd), own });
   }
   return { known: !!me, me, items };
+}
+// Sohbet kayıtları tek yerde durur: varsayılan olmayan hesabın "projects" klasörü, varsayılan hesabınkine
+// (~/.claude/projects) bağlanır (junction). Böylece bir hesabın Claude masaüstü uygulamasında ya da düz `claude` ile
+// açtığı sohbetler o hesabın Tandem oturumlarında da görünür ve aynı dosyadan sürer; kimin sohbeti olduğu kayıttaki
+// hesap kimliğinden ayrılır. Klasörde önceden kayıt varsa ortak klasöre taşınır; hiçbir dosyanın üzerine yazılmaz,
+// ortak klasörde adaşı olanlar "projects.eski" içinde kalır.
+// Döner: 'default' | 'linked' | 'created' | 'merged' | 'failed'
+function shareProjects(configDir, target = path.join(HOME, '.claude', 'projects')) {
+  if (!configDir) return 'default';
+  const link = path.join(configDir, 'projects');
+  if (path.resolve(link).toLowerCase() === path.resolve(target).toLowerCase()) return 'default';
+  try {
+    let st = null;
+    try { st = fs.lstatSync(link); } catch { /* yok */ }
+    if (st && st.isSymbolicLink()) return 'linked';
+    if (st && !st.isDirectory()) return 'failed';
+    fs.mkdirSync(target, { recursive: true });
+    fs.mkdirSync(configDir, { recursive: true });
+    if (!st) { fs.symlinkSync(target, link, 'junction'); return 'created'; }
+    moveMissing(link, target);
+    // Kalanlar (adaşı olanlar) kenara alınır; boşsa silinir.
+    let aside = link + '.eski';
+    if (fs.existsSync(aside)) aside += '-' + Date.now();
+    fs.renameSync(link, aside);
+    fs.symlinkSync(target, link, 'junction');
+    removeEmptyDirs(aside);
+    return 'merged';
+  } catch { return 'failed'; }
+}
+// src içindekileri dst'ye taşır; dst'de aynı adla dosya varsa dokunmaz, klasör varsa içine iner.
+function moveMissing(src, dst) {
+  for (const e of fs.readdirSync(src, { withFileTypes: true })) {
+    const from = path.join(src, e.name); const to = path.join(dst, e.name);
+    let there = null;
+    try { there = fs.lstatSync(to); } catch { /* yok */ }
+    try {
+      if (!there) fs.renameSync(from, to);
+      else if (e.isDirectory() && there.isDirectory()) moveMissing(from, to);
+    } catch { /* taşınamadı: yerinde kalır */ }
+  }
+}
+function removeEmptyDirs(dir) {
+  let names;
+  try { names = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+  for (const e of names) if (e.isDirectory()) removeEmptyDirs(path.join(dir, e.name));
+  try { fs.rmdirSync(dir); } catch { /* içinde dosya var: kalır */ }
 }
 const isDirSafe = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
 
@@ -345,4 +437,4 @@ function projectInfo(configDir, cwd) {
 
 const recordFile = (configDir, cwd, id) => path.join(projectDir(configDir, cwd), id + '.jsonl');
 
-module.exports = { recordFile, revertFile, createWorktree, removeWorktree, gitInfo, fileDiff, searchFiles, listConversations, listAllConversations, loadConversation, projectInfo, listBranches, switchBranch, listChanges };
+module.exports = { recordFile, revertFile, createWorktree, removeWorktree, gitInfo, fileDiff, searchFiles, listConversations, listAllConversations, shareProjects, loadConversation, projectInfo, listBranches, switchBranch, listChanges };
