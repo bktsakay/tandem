@@ -26,13 +26,15 @@ verilen ayar klasörüdür:
 
 ## Kurulum
 
-Gerekenler: **Windows**, [Node.js](https://nodejs.org), [Claude Code](https://claude.com/claude-code) (`claude` komutu) ve Microsoft Edge (ya da Chrome).
+Gerekenler: **Windows 10/11**, [Node.js](https://nodejs.org) ve [Claude Code](https://claude.com/claude-code) (`claude` komutu).
+Pencere, Windows'la gelen WebView2 bileşeniyle açılır; o yoksa Microsoft Edge ya da Chrome kullanılır.
 
 1. Depoyu indir (yeşil **Code** düğmesi › **Download ZIP**) ve bir klasöre aç, ya da `git clone` ile al.
-2. Klasördeki **`kur.cmd`** dosyasına çift tıkla. Bağımlılıkları yükler ve masaüstüne **Claude Duo** kısayolunu koyar.
+2. Klasördeki **`kur.cmd`** dosyasına çift tıkla. Bağımlılıkları yükler, pencere bileşenini (WebView2 SDK, Microsoft imzalı,
+   nuget.org'dan) indirir ve masaüstüne **Claude Duo** kısayolunu koyar.
 3. Kısayola çift tıkla.
 
-Elle kurmak istersen: `npm install`, sonra `npm run kisayol`. Klasörü taşırsan `npm run kisayol`'u yeniden çalıştır.
+Elle kurmak istersen: `npm install`, `npm run pencere`, sonra `npm run kisayol`. Klasörü taşırsan `npm run kisayol`'u yeniden çalıştır.
 
 ## İlk kullanım
 
@@ -44,15 +46,16 @@ Elle kurmak istersen: `npm install`, sonra `npm run kisayol`. Klasörü taşırs
 
 ## Neler var
 
-- **Oturumlar (sol):** her oturum bir hesap + bir klasördür; hesap başına istediğin kadar oturum açılır.
-  Kapatıp açınca geri gelirler. `Ctrl+1…9` ile geçilir. Satırdaki `⋯` menüsü: yeni sohbet, sohbetler, klasörü değiştir, kapat.
+- **Oturumlar (sol):** her oturum bir hesap + bir klasördür. Tek bir listede, en son kullanılan en üstte durur;
+  satırın solundaki renkli nokta hesabı gösterir. Kapatıp açınca geri gelirler. `Ctrl+1…9` ile geçilir. Satırdaki `⋯` menüsü: yeni sohbet, sohbetler, klasörü değiştir, kapat.
 - **Otomatik ad:** oturum, sohbetin ilk iletisine göre adlandırılır; elle ad verirsen o geçerli olur.
 - **Ad ve sabitleme:** `⋯` menüsünden oturuma ad verilir ya da oturum en üstteki **Sabitlenmiş** bölümüne alınır.
   Aynı menüden sohbet Markdown dosyası olarak dışa aktarılır.
 - **Eski sohbetler:** `⋯` › **Sohbetler**, Claude Code'un o klasör için tuttuğu sohbetleri listeler; birine
   tıklayınca kaldığı yerden sürer.
-- **Hesaplar (sol alt):** giriş durumu, Giriş yap / Hesap değiştir / Çıkış yap, yeniden adlandırma ve
-  **kullanım halkası** (en dolu sınırın yüzdesi). Sol üstteki ⚙ menüsünden yeni hesap eklenir (en çok 8).
+- **Hesap seçici (sol alt):** tek satır, seçili hesabı ve **kullanım halkasını** (en dolu sınırın yüzdesi) gösterir.
+  Tıklayınca hesaplar arasında geçilir; giriş, çıkış, yeniden adlandırma ve hesap ekleme (en çok 8) aynı menüdedir.
+  **Yeni oturum** seçili hesapla açılır.
 - **Kullanım ve sınırlar:** hesap menüsünden. 5 saatlik ve haftalık sınırın ne kadarının dolduğunu, ne kadar
   kaldığını ve ne zaman sıfırlanacağını gösterir (Claude Code'un kendi verisi).
 - **Sınır dolunca öbür hesaba geçiş:** bir hesabın sınırı dolduğunda sohbette bir kart çıkar; tek tıkla aynı
@@ -78,16 +81,18 @@ Elle kurmak istersen: `npm install`, sonra `npm run kisayol`. Klasörü taşırs
 
 - **Neden Electron değil:** Windows Akıllı Uygulama Denetimi açık olan bilgisayarlarda imzasız
   `electron.exe` engelleniyor (resmi Electron sürümleri imzasız). Bu yüzden uygulama, kurulu Node.js
-  ile çalışan küçük bir yerel sunucu ve Edge'in "uygulama penceresi"nden oluşur; ikisi de imzalıdır.
+  ile çalışan küçük bir yerel sunucu ve Windows'un WebView2 bileşeniyle açılan bir pencereden oluşur;
+  pencereyi PowerShell başlatır (`scripts/pencere.ps1`), hepsi imzalı bileşenlerdir.
   Aynı nedenle tek dosyalık kurulum `.exe`'si yoktur.
-- **Üstteki pencere çubuğu:** pencereyi Edge çizdiği için küçült/büyüt/kapat düğmeleri ayrı bir şeritte durur.
+- **Pencere:** başlık çubuğu yoktur; küçült/büyüt/kapat düğmeleri uygulamanın üst satırındadır ve pencere
+  üst satırlardan sürüklenir. Pencere üst kenarından yeniden boyutlandırılamaz (diğer kenarlardan olur).
+  WebView2 dosyaları yoksa uygulama Edge'in uygulama penceresiyle, başlık çubuklu açılır.
 - **Efor** yalnız Claude Code açılırken verilebildiği için, değiştirdiğinde Claude arka planda aynı sohbete
   devam ederek yeniden açılır.
 - **Güvenlik:** sunucu yalnız `127.0.0.1`'i dinler; her açılışta üretilen belirteç olmadan gelen
   istekleri reddeder. Pencere kapanınca sunucu ve çalışan Claude süreçleri de kapanır.
-- **Veriler:** hesap listesi, oturumlar ve sohbet geçmişi `~/.claude-ikili` klasöründedir. Pencere için ayrı bir
-  Edge profili kullanılır (`~/.claude-ikili/pencere-profili`); kendi Edge profiline dokunulmaz.
-- **Ctrl+W** pencereyi kapatır; Claude çalışırken tarayıcı onay sorar.
+- **Veriler:** hesap listesi, oturumlar ve sohbet geçmişi `~/.claude-ikili` klasöründedir. Pencerenin kendi tarayıcı
+  verisi de oradadır (`~/.claude-ikili/webview2`); kendi Edge profiline dokunulmaz.
 
 ## Geliştirme
 
@@ -108,7 +113,7 @@ npm start
 | `src/renderer/dialogs.js` | Giriş, klasör, kullanım ve sohbetler pencereleri |
 | `src/renderer/chat.js`, `md.js` | Sohbet görünümü ve Markdown çizici |
 | `src/renderer/i18n.js` | İngilizce karşılıklar |
-| `scripts/` | Masaüstü kısayolu ve Windows klasör penceresi betikleri |
+| `scripts/` | Pencere (WebView2), masaüstü kısayolu ve Windows klasör penceresi betikleri |
 
 ## English
 
@@ -121,7 +126,7 @@ each child process (`~/.claude`, `~/.claude-hesap2`, …).
 
 **Not an Anthropic product.** "Claude" and "Claude Code" are trademarks of Anthropic.
 
-**Install:** you need Windows, Node.js, Claude Code and Microsoft Edge (or Chrome). Download the repository,
+**Install:** you need Windows 10/11, Node.js and Claude Code. Download the repository,
 double-click `kur.cmd`, then open the **Claude Duo** shortcut on your desktop. Switch the interface to English from
 the ⚙ menu at the top left.
 
@@ -132,7 +137,7 @@ permission mode pickers; Remote Control toggle; file diffs and subagent transcri
 notifications.
 
 **Why not Electron:** unsigned `electron.exe` is blocked on machines with Windows Smart App Control, so the app is a
-small local Node.js server plus an Edge app window. The server listens on `127.0.0.1` only and rejects requests
+small local Node.js server plus a frameless WebView2 window started from PowerShell (it falls back to an Edge app window). The server listens on `127.0.0.1` only and rejects requests
 without the per-launch token.
 
 Some server-side error messages are Turkish only.

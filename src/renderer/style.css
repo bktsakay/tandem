@@ -326,3 +326,20 @@ button.crow:hover { background: var(--hover); }
 /* çalışan alt ajan göstergesi */
 .runchip { display: inline-block; margin: 0 0 8px 2px; padding: 3px 10px; border-radius: 7px; background: #1f2d3f; color: #8fbdf0; font-size: 13px; }
 .runchip:hover { background: #26384f; }
+
+/* tek liste düzeni: satırın solunda hesap rengi */
+.srow .adot { display: block !important; width: 8px; height: 8px; margin: 0 4px 0 3px; }
+.acct .who b { font-weight: 600; }
+
+/* ---------- başlıksız pencere (WebView2): pencere düğmeleri üst satırda ---------- */
+.winbtns { position: fixed; top: 0; right: 0; z-index: 120; display: flex; height: var(--top); -webkit-app-region: no-drag; app-region: no-drag; }
+.winbtns button { width: 46px; height: 100%; display: grid; place-items: center; color: var(--muted); }
+.winbtns button:hover { background: #ffffff14; color: var(--text); }
+.winbtns button.wclose:hover { background: #c42b1c; color: #fff; }
+body.host-frame .side-top, body.host-frame #bar, body.host-frame .ctx-top { -webkit-app-region: drag; app-region: drag; }
+body.host-frame .side-top button, body.host-frame #bar button, body.host-frame .ctx-top button { -webkit-app-region: no-drag; app-region: no-drag; }
+/* düğmelerin altında kalan üst satır sağdan boşluk bırakır */
+body.host-frame .ctx-top, body.host-frame.no-ctx #bar { padding-right: 146px; }
+@media (max-width: 1100px) { body.host-frame:not(.force-ctx) #bar { padding-right: 146px; } }
+@media (max-width: 760px) { body.host-frame #bar { padding-right: 146px; } }
+body.host-frame .modal { top: var(--top); }

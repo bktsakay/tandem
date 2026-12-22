@@ -257,6 +257,10 @@ const EN = {
   'Görseli buraya bırak': 'Drop the image here',
   // oturum adı, sabitleme, dışa aktarma, panel satırları
   'Oturumun adı': 'Session name',
+  'Küçült': 'Minimize',
+  'Büyüt': 'Maximize',
+  'Önceki boyut': 'Restore',
+  'Son oturumlar': 'Recent sessions',
   'Kopyalandı': 'Copied',
   '{0} dosya değişti': '{0} file(s) changed',
   've {0} dosya daha': 'and {0} more file(s)',

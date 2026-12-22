@@ -1,9 +1,10 @@
 'use strict';
 /* global A, $, el, btn, T, toast, icon, baseName, sessName, openMenu, askText, ikili, usagePeak, fmtReset, updateSession, exportConversation,
    activate, closeSession, resetSession, ensureOpen, openPicker, openLogin, openUsage, openConversations, syncAll, requestNotify */
-// Sol çubuk: hesap grupları altında oturumlar, en altta hesaplar (giriş, kullanım halkası, yönetim).
+// Sol çubuk: tek oturum listesi (en son kullanılan üstte, hesap rengi noktayla),
+// en altta tek satırlık hesap seçici (giriş, kullanım, hesap yönetimi).
 
-function sessionRow(s, n, showAccount) {
+function sessionRow(s, n) {
   const acc = A.accounts[s.account];
   const row = btn('srow' + (s.sid === A.activeSid ? ' active' : ''), null, () => activate(s.sid));
   row.style.setProperty('--gc', acc.color);
@@ -15,6 +16,7 @@ function sessionRow(s, n, showAccount) {
   more.addEventListener('click', (ev) => {
     ev.stopPropagation();
     openMenu(more, [
+      { head: `${acc.label} · ${baseName(s.cwd)}` },
       { label: T('Yeni sohbet'), sub: T('Eskisi Sohbetler\'de durur'), onClick: () => resetSession(s) },
       { label: T('Sohbetler'), sub: T('Bu klasördeki eski sohbetlere dön'), onClick: () => openConversations(s) },
       'hr',
@@ -28,9 +30,10 @@ function sessionRow(s, n, showAccount) {
       { label: T('Oturumu kapat'), danger: true, onClick: () => closeSession(s) },
     ]);
   });
-  row.append(icon('code'), el('span', 'nm', sessName(s)));
-  if (showAccount) row.append(el('span', 'adot'));
-  row.append(el('span', 'st'), more);
+  // Soldaki nokta oturumun hesabını gösterir.
+  const dot = el('span', 'adot');
+  dot.title = acc.label;
+  row.append(dot, el('span', 'nm', sessName(s)), el('span', 'st'), more);
   return row;
 }
 
@@ -38,34 +41,23 @@ function renderSide() {
   const box = $('#groups');
   box.textContent = '';
   A.order = [];
-  // Sabitlenmiş oturumlar en üstte, hesap rengiyle.
-  const pinned = [...A.sess.values()].filter((s) => s.pinned);
-  if (pinned.length) {
-    const g = el('div', 'group' + (A.closedGroups.has('pin') ? ' closed' : ''));
+  const all = [...A.sess.values()];
+  const section = (key, title, list) => {
+    if (!list.length) return;
+    const g = el('div', 'group' + (A.closedGroups.has(key) ? ' closed' : ''));
     const head = el('div', 'ghead');
-    const tg = btn('gtoggle', null, () => { if (A.closedGroups.has('pin')) A.closedGroups.delete('pin'); else A.closedGroups.add('pin'); renderSide(); });
-    tg.append(T('Sabitlenmiş'), icon('chev'));
+    const tg = btn('gtoggle', null, () => { if (A.closedGroups.has(key)) A.closedGroups.delete(key); else A.closedGroups.add(key); renderSide(); });
+    tg.setAttribute('aria-expanded', String(!A.closedGroups.has(key)));
+    tg.append(title, icon('chev'));
     head.append(tg);
     g.append(head);
-    for (const s of pinned) { A.order.push(s.sid); g.append(sessionRow(s, A.order.length, true)); }
+    for (const s of list) { A.order.push(s.sid); g.append(sessionRow(s, A.order.length)); }
     box.append(g);
-  }
-  for (const [aid, acc] of Object.entries(A.accounts)) {
-    const g = el('div', 'group' + (A.closedGroups.has(aid) ? ' closed' : ''));
-    g.style.setProperty('--gc', acc.color);
-    const head = el('div', 'ghead');
-    const tg = btn('gtoggle', null, () => { if (A.closedGroups.has(aid)) A.closedGroups.delete(aid); else A.closedGroups.add(aid); renderSide(); });
-    tg.setAttribute('aria-expanded', String(!A.closedGroups.has(aid)));
-    tg.append(el('span', 'gdot'), acc.label, icon('chev'));
-    const add = btn('add', null, () => openPicker({ mode: 'new', account: aid }), T('{0} için yeni oturum', acc.label));
-    add.append(icon('plus')); add.setAttribute('aria-label', T('{0} için yeni oturum', acc.label));
-    head.append(tg, el('span', 'grow'), add);
-    g.append(head);
-    const mine = [...A.sess.values()].filter((s) => s.account === aid && !s.pinned);
-    if (!mine.length) g.append(el('div', 'gempty', [...A.sess.values()].some((s) => s.account === aid) ? T('Hepsi sabitlenmiş') : T('Oturum yok')));
-    for (const s of mine) { A.order.push(s.sid); g.append(sessionRow(s, A.order.length, false)); }
-    box.append(g);
-  }
+  };
+  section('pin', T('Sabitlenmiş'), all.filter((s) => s.pinned));
+  // En son ileti gönderilen oturum en üstte.
+  section('recent', T('Son oturumlar'), all.filter((s) => !s.pinned).sort((a, b) => (b.lastUsed || 0) - (a.lastUsed || 0)));
+  if (!all.length) box.append(el('div', 'gempty', T('Oturum yok')));
 }
 
 // Kullanım halkası: hesabın en dolu sınırı.
@@ -82,40 +74,57 @@ function usageRing(aid) {
   wrap.title = T('{0} sınırı: %{1} dolu', p.name, p.pct) + (p.resets_at ? '\n' + fmtReset(p.resets_at) : '');
   return wrap;
 }
+const accountName = (aid) => {
+  const a = A.auth[aid] || { loading: true };
+  return a.loggedIn ? (a.email ? a.email.split('@')[0] : T('Giriş yapıldı')) : (a.loading ? T('Denetleniyor…') : T('Giriş yapılmadı'));
+};
 
+// Alttaki tek satır: seçili hesap. Tıklayınca hesaplar arasında geçilir ve hesap işlemleri açılır.
 function renderAccounts() {
   const box = $('#accounts');
   box.textContent = '';
-  for (const [aid, acc] of Object.entries(A.accounts)) {
-    const a = A.auth[aid] || { loading: true };
-    const row = btn('acct' + (a.loggedIn ? '' : ' off'));
-    row.style.setProperty('--gc', acc.color);
-    row.setAttribute('aria-haspopup', 'menu');
-    const name = a.loggedIn ? (a.email ? a.email.split('@')[0] : T('Giriş yapıldı')) : (a.loading ? T('Denetleniyor…') : T('Giriş yapılmadı'));
-    row.title = `${acc.label}${a.email ? ' — ' + a.email : ''}\n${T('Ayar klasörü')}: ${acc.configDir}`;
-    const who = el('span', 'who');
-    who.append(el('b', '', name), el('span', '', ' · ' + acc.label));
-    row.append(el('span', 'avatar', a.loggedIn && a.email ? a.email[0].toUpperCase() : acc.label.slice(-1).toUpperCase()), who, usageRing(aid), icon('chev'));
-    row.addEventListener('click', () => accountMenu(row, aid));
-    box.append(row);
-  }
+  if (!A.accounts[A.current]) A.current = Object.keys(A.accounts)[0];
+  const aid = A.current;
+  const acc = A.accounts[aid];
+  const a = A.auth[aid] || { loading: true };
+  const row = btn('acct' + (a.loggedIn ? '' : ' off'));
+  row.style.setProperty('--gc', acc.color);
+  row.setAttribute('aria-haspopup', 'menu');
+  row.title = `${acc.label}${a.email ? ' — ' + a.email : ''}\n${T('Ayar klasörü')}: ${acc.configDir}`;
+  const who = el('span', 'who');
+  const p = usagePeak(A.usage[aid]);
+  who.append(el('b', '', acc.label), el('span', '', ' · ' + accountName(aid) + (p ? ` · %${p.pct}` : '')));
+  row.append(el('span', 'avatar', a.loggedIn && a.email ? a.email[0].toUpperCase() : acc.label.slice(0, 1).toUpperCase()), who, usageRing(aid), icon('chev'));
+  row.addEventListener('click', () => accountMenu(row));
+  box.append(row);
 }
 
-function accountMenu(anchor, aid) {
+function selectAccount(aid) {
+  A.current = aid;
+  ikili.saveSettings({ account: aid });
+  renderAccounts();
+}
+
+function accountMenu(anchor) {
+  const aid = A.current;
   const acc = A.accounts[aid];
   const a = A.auth[aid] || {};
-  const items = [{ head: a.loggedIn ? (a.email || acc.label) + (a.plan ? ` · ${a.plan}` : '') : T('{0} — giriş yapılmadı', acc.label) }];
+  const items = [{ head: T('Hesaplar') }];
+  for (const [id, x] of Object.entries(A.accounts)) {
+    const p = usagePeak(A.usage[id]);
+    const au = A.auth[id] || {};
+    items.push({ label: x.label, sub: au.loggedIn ? (au.email || T('giriş yapıldı')) : T('giriş yapılmadı'), checked: id === aid, right: p ? `%${p.pct}` : '', onClick: () => selectAccount(id) });
+  }
+  items.push({ label: T('Hesap ekle'), sub: T('Kendi ayar klasörüyle yeni bir hesap yuvası'), onClick: addAccount });
+  items.push('hr', { head: acc.label + (a.loggedIn && a.plan ? ` · ${a.plan}` : '') });
   if (a.loggedIn) {
     items.push({ label: T('Kullanım ve sınırlar'), sub: T('Kalan kullanım ve sıfırlanma zamanı'), onClick: () => openUsage(aid) });
     items.push({ label: T('Hesap ayarları'), sub: T('claude.ai ayarlar sayfası (tarayıcıda)'), onClick: () => ikili.openExternal('https://claude.ai/settings/account') });
-    items.push('hr');
     items.push({ label: T('Hesap değiştir'), sub: T('Bu yuvaya başka bir hesapla gir'), onClick: () => openLogin(aid) });
     items.push({ label: T('Çıkış yap'), danger: true, onClick: async () => { const r = await ikili.logout(aid); if (!r.ok) toast(r.error || T('Çıkış yapılamadı')); refreshAuth(aid); } });
   } else {
     items.push({ label: T('Giriş yap'), sub: T('Tarayıcıda açılır; Google ile devam edebilirsin'), onClick: () => openLogin(aid) });
   }
-  items.push('hr');
-  items.push({ label: T('Yeni oturum'), onClick: () => openPicker({ mode: 'new', account: aid }) });
   items.push({ label: T('Yeniden adlandır'), onClick: async () => {
     const label = await askText(T('Hesabın adı'), acc.label);
     if (!label) return;
@@ -127,7 +136,7 @@ function accountMenu(anchor, aid) {
     items.push({ label: T('Hesabı listeden kaldır'), sub: T('Giriş ve ayar klasörü silinmez'), danger: true, onClick: async () => {
       const r = await ikili.removeAccount(aid);
       if (!r.ok) { toast(r.error); return; }
-      A.accounts = r.accounts; delete A.auth[aid]; delete A.usage[aid]; syncAll();
+      A.accounts = r.accounts; delete A.auth[aid]; delete A.usage[aid]; A.current = Object.keys(A.accounts)[0]; syncAll();
     } });
   }
   openMenu(anchor, items, { up: true });
@@ -139,16 +148,15 @@ async function addAccount() {
   const r = await ikili.addAccount(label);
   if (!r.ok) { toast(r.error); return; }
   A.accounts = r.accounts;
+  selectAccount(r.id);
   syncAll();
   await refreshAuth(r.id);
   if (!A.auth[r.id].loggedIn) openLogin(r.id);
 }
 
-// Sol üstteki ayarlar menüsü: hesap ekle, bildirimler, dil.
+// Sol üstteki ayarlar menüsü: bildirimler ve dil.
 function settingsMenu(anchor) {
   openMenu(anchor, [
-    { label: T('Hesap ekle'), sub: T('Kendi ayar klasörüyle yeni bir hesap yuvası'), onClick: addAccount },
-    'hr',
     { label: T('Bildirimler'), sub: T('İş bitince ya da izin beklenince haber ver'), checked: A.settings.notify, onClick: () => requestNotify(!A.settings.notify) },
     'hr',
     { head: T('Dil') },

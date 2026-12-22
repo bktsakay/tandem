@@ -118,12 +118,9 @@ async function openPicker(opts) {
   if (opts.mode === 'new') newSession(opts.account, res.path);
   else { const s = A.sess.get(opts.sid); if (s) resetSession(s, res.path); }
 }
-// "Yeni oturum": önce hesap sorulur.
-function startNewSession(anchor) {
-  openMenu(anchor, [{ head: T('Hangi hesapla?') }, ...Object.entries(A.accounts).map(([aid, acc]) => ({
-    label: acc.label, sub: A.auth[aid] && A.auth[aid].loggedIn ? (A.auth[aid].email || T('giriş yapıldı')) : T('giriş yapılmadı'),
-    onClick: () => openPicker({ mode: 'new', account: aid }),
-  }))]);
+// "Yeni oturum": alttaki hesap seçicide seçili hesapla açılır.
+function startNewSession() {
+  openPicker({ mode: 'new', account: A.accounts[A.current] ? A.current : Object.keys(A.accounts)[0] });
 }
 
 const picker = { mode: 'new', account: 'a1', sid: null, dir: '', parent: null };

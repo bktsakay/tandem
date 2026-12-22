@@ -10,7 +10,7 @@ function createSession(meta) {
   fillIcons(pane);
   $('#panes').appendChild(pane);
   const s = {
-    sid, account, cwd: meta.cwd, title: meta.title || null, autoTitle: meta.autoTitle || null, pinned: !!meta.pinned, pane, loaded: false, opened: false, proj: {}, mcp: [],
+    sid, account, cwd: meta.cwd, title: meta.title || null, autoTitle: meta.autoTitle || null, pinned: !!meta.pinned, lastUsed: meta.lastUsed || 0, pane, loaded: false, opened: false, proj: {}, mcp: [],
     st: { running: false, busy: false, model: null, mode: 'default', models: [], rc: { state: 'off', url: '', detail: '' }, perms: [], effort: meta.effort || null, choice: meta.model || null },
     atts: [], unread: false, rcBusy: false, git: {}, files: [], tasks: new Map(), ctxUse: null, commands: null, limitShown: false, lastText: '',
     ta: $('.composer textarea', pane), sendBtn: $('.send', pane), composer: $('.composer', pane), attsBox: $('.atts', pane),
@@ -172,6 +172,7 @@ async function activate(sid) {
   const s = A.sess.get(sid);
   if (!s) return;
   A.activeSid = sid;
+  A.current = s.account; // alttaki hesap seçici etkin oturumun hesabını gösterir
   s.unread = false;
   closeDetail(true);
   ikili.setActive(sid);

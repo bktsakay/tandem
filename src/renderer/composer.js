@@ -173,6 +173,7 @@ async function submit(s) {
     const res = await ikili.send(s.sid, text, files);
     if (!res.ok) { toast(res.error || T('Gönderilemedi')); return; }
     if (res.autoTitle) s.autoTitle = res.autoTitle;
+    s.lastUsed = res.lastUsed || Date.now();
     s.view.addUser(text, files);
     s.view.setTyping(true, T('Claude çalışıyor…'));
     s.st.busy = true; s.opened = true; s.limitShown = false; s.lastText = text;

@@ -66,10 +66,28 @@ async function main() {
   A.recents = init.recents;
   A.homeDir = init.home;
   A.settings = init.settings || A.settings;
+  A.current = A.accounts[A.settings.account] ? A.settings.account : Object.keys(A.accounts)[0];
   document.documentElement.lang = A.settings.lang;
   fillIcons(document);
   translateDom(document.body);
   translateDom($('#paneTpl').content);
+
+  // Başlıksız pencerede (WebView2) küçült / büyüt / kapat düğmelerini sayfa çizer.
+  const host = window.chrome && window.chrome.webview;
+  if (host) {
+    document.body.classList.add('host-frame');
+    $('#winbtns').hidden = false;
+    $('#winMin').addEventListener('click', () => host.postMessage('min'));
+    $('#winMax').addEventListener('click', () => host.postMessage('max'));
+    $('#winClose').addEventListener('click', () => host.postMessage('close'));
+    host.addEventListener('message', (ev) => {
+      const max = ev.data === 'maximized';
+      document.body.classList.toggle('maximized', max);
+      $('#winMax').title = max ? T('Önceki boyut') : T('Büyüt');
+      $('#winMax').setAttribute('aria-label', $('#winMax').title);
+    });
+    host.postMessage('state');
+  }
 
   for (const meta of init.sessions) createSession(meta);
   wireDialogs();
@@ -136,8 +154,8 @@ async function main() {
     if (first) activate(first.sid); else syncAll();
   });
 
-  $('#newBtn').addEventListener('click', (ev) => startNewSession(ev.currentTarget));
-  $('#newBtnTop').addEventListener('click', (ev) => startNewSession(ev.currentTarget));
+  $('#newBtn').addEventListener('click', () => startNewSession());
+  $('#newBtnTop').addEventListener('click', () => startNewSession());
   $('#settingsBtn').addEventListener('click', (ev) => settingsMenu(ev.currentTarget));
   $('#sideToggle').addEventListener('click', () => setSide(false));
   $('#sideShow').addEventListener('click', () => setSide(true));

@@ -8,7 +8,8 @@
   "private": true,
   "scripts": {
     "start": "node src/server.js",
-    "kisayol": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/kisayol-olustur.ps1"
+    "kisayol": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/kisayol-olustur.ps1",
+    "pencere": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/webview2-indir.ps1"
   },
   "dependencies": {
     "@lydell/node-pty": "1.2.0-beta.19",

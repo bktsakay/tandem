@@ -65,7 +65,7 @@ function loadStore() {
   store.sessions = (Array.isArray(raw.sessions) ? raw.sessions : []).filter((x) => x && ACCOUNTS[x.account] && typeof x.cwd === 'string' && /^[a-f0-9]{10}$/.test(x.sid));
   store.active = raw.active || null;
   store.recents = Array.isArray(raw.recents) ? raw.recents : [];
-  store.settings = { lang: raw.settings && raw.settings.lang === 'en' ? 'en' : 'tr', notify: !!(raw.settings && raw.settings.notify) };
+  store.settings = { lang: raw.settings && raw.settings.lang === 'en' ? 'en' : 'tr', notify: !!(raw.settings && raw.settings.notify), account: raw.settings && ACCOUNTS[raw.settings.account] ? raw.settings.account : null };
 }
 function saveStore() {
   try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(STORE_FILE, JSON.stringify(store, null, 2)); }
@@ -154,7 +154,7 @@ function newSession(body) {
   if (!ACCOUNTS[body.account]) return { ok: false, error: 'Bilinmeyen hesap.' };
   if (typeof body.cwd !== 'string' || !isDir(body.cwd)) return { ok: false, error: 'Klasör bulunamadı: ' + body.cwd };
   if (store.sessions.length >= 24) return { ok: false, error: 'En çok 24 oturum açılabilir.' };
-  const meta = { sid: crypto.randomBytes(5).toString('hex'), account: body.account, cwd: path.resolve(body.cwd), claudeId: null };
+  const meta = { sid: crypto.randomBytes(5).toString('hex'), account: body.account, cwd: path.resolve(body.cwd), claudeId: null, lastUsed: Date.now() };
   store.sessions.push(meta);
   store.active = meta.sid;
   pushRecent(meta.cwd);
@@ -328,6 +328,7 @@ async function api(p, body) {
         logHist(sid, { type: 'ikili_user', text, files });
         // Sohbetin ilk iletisi oturumun otomatik adı olur (elle ad verilmediyse).
         const meta = findSession(sid);
+        if (meta) { meta.lastUsed = Date.now(); res.lastUsed = meta.lastUsed; saveStore(); }
         if (meta && !meta.autoTitle && text.trim()) { meta.autoTitle = text.trim().split('\n')[0].slice(0, 48); saveStore(); res.autoTitle = meta.autoTitle; }
       }
       return res;
@@ -406,6 +407,7 @@ async function api(p, body) {
     case '/api/settings': {
       if (body.lang === 'tr' || body.lang === 'en') store.settings.lang = body.lang;
       if (typeof body.notify === 'boolean') store.settings.notify = body.notify;
+      if (typeof body.account === 'string' && ACCOUNTS[body.account]) store.settings.account = body.account;
       saveStore();
       return { ok: true, settings: store.settings };
     }
@@ -560,9 +562,34 @@ function findBrowser() {
   }
   return null;
 }
+// Pencere önce WebView2 ile, başlık çubuğu olmadan açılır (scripts/pencere.ps1);
+// SDK dosyaları yoksa ya da açılamazsa Edge / Chrome'un uygulama penceresine düşülür.
 function openWindow() {
   const url = `http://127.0.0.1:${PORT}/?t=${TOKEN}`;
   if (NO_WINDOW) { console.log('ADRES ' + url); return; }
+  const sdk = path.join(ROOT, 'vendor', 'webview2');
+  const haveSdk = ['Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'WebView2Loader.dll'].every((f) => fs.existsSync(path.join(sdk, f)));
+  if (!haveSdk || process.env.CLAUDE_IKILI_EDGE) { openBrowserWindow(url); return; }
+  const env = { ...process.env };
+  if (DEBUG_PORT) env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = `--remote-debugging-port=${DEBUG_PORT}`;
+  const startedAt = Date.now();
+  let err = '';
+  let fellBack = false;
+  const fallback = () => { if (!fellBack && !client) { fellBack = true; openBrowserWindow(url); } };
+  let p;
+  try {
+    p = spawn('powershell.exe', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'scripts', 'pencere.ps1'),
+      '-Url', url, '-DataDir', DATA_DIR, '-Sdk', sdk, '-Icon', path.join(ROOT, 'build', 'icon.ico')], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'], env });
+  } catch { fallback(); return; }
+  p.stderr.on('data', (d) => { err = (err + d).slice(-600); });
+  p.on('error', fallback);
+  p.on('exit', (code) => {
+    // Açılırken çöktüyse Edge'e düş; normal kapanışta sunucu da kapanır.
+    if (code && Date.now() - startedAt < 25000 && !client) { console.error('WebView2 penceresi açılamadı: ' + err.trim().split('\n')[0]); fallback(); }
+    else if (!client) armIdle(1500);
+  });
+}
+function openBrowserWindow(url) {
   const browser = findBrowser();
   if (!browser) { openWithShell(url); return; } // son çare: varsayılan tarayıcı
   const args = [
