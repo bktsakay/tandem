@@ -168,3 +168,11 @@ details.think summary { cursor: pointer; user-select: none; }
 .tchead .grow { flex: 1; }
 .tchead .undo { color: var(--muted); font-size: 13px; padding: 2px 8px; border-radius: 6px; }
 .tchead .undo:hover { background: var(--hover); color: var(--text); }
+
+/* sohbet metni: biraz dolgun gövde, belirgin kalın ve başlıklar */
+.md, .msg.user .bubble, .composer textarea, .chat-empty p { font-weight: 450; }
+.md strong, .md b, .md th { font-weight: 700; }
+.md h1, .md h2, .md h3, .md h4 { font-weight: 700; }
+.tg-head, .tool-head, .tchead, .tcrow, .ptitle, .qtext { font-weight: 500; }
+.tname, .ptitle, .qtext, .qopt b { font-weight: 650; }
+.md code.ic, .codeblock pre, .tdetail pre, .tresult { font-weight: 400; }

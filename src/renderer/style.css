@@ -462,3 +462,13 @@ body.no-ctx #main { border-right: 0; }
 /* yazı boyutu ayarı */
 .chat-inner { zoom: var(--chat-zoom, 1); }
 .composer textarea { font-size: calc(14.5px * var(--chat-zoom, 1)); }
+
+/* ---------- yazı kalınlığı: Code uygulamasındaki gibi biraz dolgun ---------- */
+/* Segoe UI Variable ara kalınlıkları destekler; desteklemeyen yazı tiplerinde en yakın kalınlığa düşer. */
+body { font-weight: 450; }
+button, input, select, textarea { font-weight: inherit; }
+.navrow, .srow, .acct .who b, .crow, .fitem, .tool, .popmenu button, .setnavbtn, .sitem, .conv { font-weight: 500; }
+.gtoggle, .sec > h2, .sechead, #titleName, .dhead b, .settext b, .rulehead b, .f-model .t { font-weight: 650; }
+#titleName i { font-weight: 500; }
+.crow .lbl span, .srow .sub, .tsum, .cnote, .settext small, .popmenu button small { font-weight: 450; }
+.primary { font-weight: 650; }
