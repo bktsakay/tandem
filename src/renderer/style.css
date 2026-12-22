@@ -369,3 +369,24 @@ body.host-frame .modal { top: var(--top); }
 [data-icon] { display: inline-flex; align-items: center; justify-content: center; line-height: 0; }
 .fitem { line-height: 1.2; }
 .fitem svg { display: block; }
+
+/* ---------- ana yerleşim: üç sütun, gizlenen sütun yer kaplamaz ---------- */
+/* Izgara yerine esnek kutu: bir sütun gizlenince diğerleri kaymaz. */
+body, body.no-side, body.no-ctx, body.no-side.no-ctx { display: flex; grid-template-columns: none; }
+#side { flex: none; width: 288px; }
+#main { flex: 1 1 0; min-width: 0; }
+#ctx { flex: none; width: 330px; }
+body.no-side #side, body.no-ctx #ctx { display: none; }
+body.no-side #main { border-left: 0; }
+body.no-ctx #main { border-right: 0; }
+@media (max-width: 1100px) {
+  body:not(.force-ctx) { display: flex; grid-template-columns: none; }
+  #side { width: 260px; }
+  body:not(.force-ctx) #ctx { display: none; }
+  body:not(.force-ctx) #main { border-right: 0; }
+}
+@media (max-width: 760px) {
+  body { display: flex !important; grid-template-columns: none !important; }
+  #side, #ctx { display: none !important; }
+  #main { border: 0; }
+}

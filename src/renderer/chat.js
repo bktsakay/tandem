@@ -182,23 +182,38 @@
         if (t.st.classList.contains('run')) run++;
         if (t.st.classList.contains('bad')) bad++;
       }
+      // Tek satırlık özet: "Düzenledi app.ts, çalıştırdı 3 komut, okudu 2 dosya".
+      const base = (p) => String(p).split(/[\\/]/).pop();
       const parts = [];
-      if (c.edit.size) parts.push(T('{0} dosya düzenlendi', c.edit.size));
-      if (c.cmd) parts.push(T('{0} komut çalıştı', c.cmd));
-      if (c.read) parts.push(T('{0} dosya okundu', c.read));
-      if (c.search) parts.push(T('{0} arama', c.search));
-      if (c.agent) parts.push(T('{0} alt ajan', c.agent));
-      if (c.other) parts.push(T('{0} diğer araç', c.other));
+      if (g.items.length === 1) {
+        const t = g.items[0];
+        const k = toolKind(t.name);
+        const what = k === 'edit' || k === 'read' ? base(t.file || t.sum) : t.sum;
+        const verb = { edit: 'Düzenledi {0}', cmd: 'Çalıştırdı {0}', read: 'Okudu {0}', search: 'Aradı {0}', agent: 'Alt ajan: {0}' }[k];
+        parts.push(verb ? T(verb, what) : (toolName(t.name) + (what ? ' ' + what : '')));
+      } else {
+        if (c.edit.size) parts.push(c.edit.size === 1 ? T('düzenledi {0}', base([...c.edit][0])) : T('düzenledi {0} dosya', c.edit.size));
+        if (c.cmd) parts.push(T('çalıştırdı {0} komut', c.cmd));
+        if (c.read) parts.push(T('okudu {0} dosya', c.read));
+        if (c.search) parts.push(T('{0} arama yaptı', c.search));
+        if (c.agent) parts.push(T('{0} alt ajan çalıştırdı', c.agent));
+        if (c.other) parts.push(T('{0} diğer araç', c.other));
+      }
       if (bad) parts.push(T('{0} başarısız', bad));
-      g.sum.textContent = parts.join(', ');
+      const text = parts.join(', ');
+      g.sum.textContent = text ? text[0].toLocaleUpperCase(document.documentElement.lang || 'tr') + text.slice(1) : '';
       const tot = g.items.reduce((a, t) => (t.delta ? { add: a.add + t.delta.add, del: a.del + t.delta.del } : a), { add: 0, del: 0 });
       g.delta.textContent = '';
       if (tot.add || tot.del) g.delta.append(deltaNode(tot));
       g.dot.className = 'tstatus ' + (run ? 'run' : (bad ? 'bad' : 'ok'));
+      // Tek araçta satıra tıklayınca doğrudan ayrıntısı açılır; birden çok araçta önce liste.
       const single = g.items.length < 2;
       g.root.classList.toggle('single', single);
-      g.body.hidden = !single && !g.open;
-      g.root.classList.toggle('open', !single && g.open);
+      if (single) g.items[0].body.hidden = false;
+      else if (g.wasSingle) { g.items[0].body.hidden = true; g.items[0].card.classList.remove('open'); }
+      g.wasSingle = single;
+      g.body.hidden = !g.open;
+      g.root.classList.toggle('open', g.open);
     }
     function addTool(id, name, input) {
       if (tools.has(id)) return;
@@ -206,7 +221,7 @@
       const file = input && (input.file_path || input.notebook_path);
       if (hooks.onFile && EDIT_TOOLS.test(name) && file) hooks.onFile(file);
       if (!group) {
-        const root = el('div', 'tgroup single');
+        const root = el('div', 'tgroup');
         const ghead = btn('tg-head');
         const dot = el('span', 'tstatus run');
         const sum = el('span', 'tgsum');
@@ -232,7 +247,7 @@
       card.append(head, body);
       const stick = nearBottom();
       group.body.append(card);
-      const item = { id, name, file, st, body, card, group, delta };
+      const item = { id, name, file, st, body, card, group, delta, sum: toolSummary(name, input) };
       if (file && delta) { const cur = turnEdits.get(file) || { add: 0, del: 0 }; turnEdits.set(file, { add: cur.add + delta.add, del: cur.del + delta.del }); }
       group.items.push(item);
       tools.set(id, item);
@@ -343,10 +358,18 @@
       const head = el('div', 'tchead');
       head.append(el('span', '', T('{0} dosya değişti', files.length)), deltaNode(tot));
       card.append(head);
+      const max = Math.max(1, ...files.map(([, d]) => d.add + d.del));
       for (const [file, d] of files.slice(0, 12)) {
         const row = btn('tcrow', null, () => { if (hooks.openFile) hooks.openFile(file); });
-        row.title = file;
-        row.append(el('span', 'tcname', file.split(/[\\/]/).pop()), deltaNode(d));
+        row.title = file + '\n+' + d.add + ' −' + d.del;
+        // Değişikliğin büyüklüğü: yeşil eklenen, kırmızı silinen satırlar.
+        const bar = el('span', 'tcbar');
+        const total = Math.max(1, d.add + d.del);
+        const width = Math.max(10, Math.round(64 * total / max));
+        const a = el('i', 'a'); a.style.width = Math.round(width * d.add / total) + 'px';
+        const r = el('i', 'd'); r.style.width = Math.round(width * d.del / total) + 'px';
+        bar.append(a, r);
+        row.append(el('span', 'tcicon', '‹›'), el('span', 'tcname', file.split(/[\\/]/).pop()), bar);
         card.append(row);
       }
       if (files.length > 12) card.append(el('div', 'tnote', T('ve {0} dosya daha', files.length - 12)));

@@ -75,6 +75,7 @@ const ICONS = {
   gauge: '<path d="M4 13.5a6.5 6.5 0 1 1 12 0M10 11l3-3.5"/>',
   history: '<path d="M4 10a6 6 0 1 0 1.9-4.4M4 4.5v3h3M10 7v3.2l2.2 1.3"/>',
   gear: '<circle cx="10" cy="10" r="2.4"/><path d="M10 3.5v1.8M10 14.7v1.8M3.5 10h1.8M14.7 10h1.8M5.4 5.4l1.3 1.3M13.3 13.3l1.3 1.3M5.4 14.6l1.3-1.3M13.3 6.7l1.3-1.3"/>',
+  globe: '<circle cx="10" cy="10" r="6.5"/><path d="M3.5 10h13M10 3.5c2 2 2 11 0 13M10 3.5c-2 2-2 11 0 13"/>',
   file: '<path d="M6 3.5h5l3.5 3.5v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-11.5a1 1 0 0 1 1-1zM11 3.5V7h3.5"/>',
   send: '<path d="M10 15.5v-11M5.5 9 10 4.5 14.5 9" stroke-width="1.9"/>',
   stop: '<rect x="6" y="6" width="8" height="8" rx="1.5" fill="currentColor" stroke="none"/>',

@@ -123,3 +123,40 @@ details.think summary { cursor: pointer; user-select: none; }
 .tcrow { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 10px; border-radius: 7px; text-align: left; font-size: 13.5px; }
 .tcrow:hover { background: var(--hover); }
 .tcname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12.5px; }
+
+/* ---------- araç çıktıları: kutu yerine sade tek satır (Code uygulamasındaki gibi) ---------- */
+.tgroup, .tgroup.single { border: 0; border-radius: 0; overflow: visible; }
+.tg-head { display: flex; align-items: center; gap: 8px; width: auto; max-width: 100%; padding: 2px 6px 2px 0; border-radius: 6px; font-size: 14.5px; color: var(--muted); }
+.tgroup.single > .tg-head { display: flex; }
+.tg-head:hover { background: none; color: var(--text); }
+.tg-head .tgsum { flex: 0 1 auto; }
+.tg-head .tstatus { width: 6px; height: 6px; display: none; }
+.tg-head .tstatus.run { display: block; background: var(--muted); }
+.tg-head .tstatus.bad { display: block; }
+.tg-head .chev { color: var(--faint); font-size: 15px; line-height: 1; }
+.tgroup.open > .tg-head .chev { transform: rotate(90deg); }
+.tg-body, .tgroup.single > .tg-body { border: 0; border-left: 1px solid var(--line-2); margin: 6px 0 4px 3px; padding: 0 0 0 12px; display: grid; gap: 2px; }
+.tool, .tg-body .tool { border: 0; border-radius: 0; background: none; overflow: visible; }
+.tool + .tool { margin-top: 0; }
+.tool-head { padding: 3px 0; gap: 8px; font-size: 13.5px; width: auto; max-width: 100%; }
+.tool-head:hover { background: none; }
+.tool-head .tstatus { width: 6px; height: 6px; }
+.tool-head .tstatus.ok, .tool-head .tstatus.idle { background: var(--faint); }
+.tname { font-weight: 500; color: var(--muted); }
+.tool-head:hover .tname { color: var(--text); }
+.tsum { flex: 0 1 auto; color: var(--faint); }
+.tgroup.single .tool-head { display: none; }
+.tool-body { padding: 0 0 6px; border-top: 0; }
+.tdetail pre, .tresult { margin: 4px 0 0; background: #141414; border-color: var(--line); border-radius: 8px; max-height: 260px; font-size: 12px; }
+.tnote { margin-top: 6px; }
+.tdelta, .tgdelta { font-size: 13px; }
+
+/* tur sonu dosya özeti */
+.turncard { border: 1px solid var(--line-2); border-radius: 12px; padding: 4px 6px 6px; background: none; }
+.tchead { padding: 8px 10px; font-size: 14px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.tcrow { padding: 7px 10px; font-size: 14px; }
+.tcicon { color: var(--faint); font: 12px var(--mono); flex: none; letter-spacing: -1px; }
+.tcname { font-family: var(--ui); font-size: 14px; }
+.tcbar { display: inline-flex; gap: 1px; flex: none; height: 4px; border-radius: 2px; overflow: hidden; }
+.tcbar i { display: block; height: 100%; }
+.tcbar .a { background: var(--ok); } .tcbar .d { background: var(--danger); }

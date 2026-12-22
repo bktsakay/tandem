@@ -80,7 +80,8 @@ function renderCtx() {
   if (s.files.length) {
     const c2 = sec(T('Çıktılar'));
     const show = s.showAllFiles ? s.files : s.files.slice(0, 5);
-    for (const f of show) c2.append(crow('code', baseName(f), { onClick: () => openDiff(f), title: f + '\n' + T('Değişiklikleri göster') }));
+    const kind = (f) => (/\.(html?|svg)$/i.test(f) ? 'globe' : (/\.(md|txt|json|ya?ml|toml|csv)$/i.test(f) ? 'file' : 'code'));
+    for (const f of show) c2.append(crow(kind(f), baseName(f), { onClick: () => openDiff(f), title: f + '\n' + T('Değişiklikleri göster') }));
     if (s.files.length > 5 && !s.showAllFiles) c2.append(btn('more-link', T('Daha fazla göster'), () => { s.showAllFiles = true; renderCtx(); }));
   }
 
