@@ -1,5 +1,5 @@
 'use strict';
-/* global A, $, el, btn, T, toast, baseName, fillIcons, ikili, createChatView, fmtReset, usagePeak,
+/* global A, $, el, btn, T, toast, baseName, sessName, fillIcons, ikili, createChatView, fmtReset, usagePeak,
    wireComposer, wireDrop, syncComposer, syncAll, renderSide, renderCtx, closeDetail, openLogin, refreshUsage, notify */
 // Oturum yaşam döngüsü: oluşturma, etkinleştirme, sıfırlama, eski sohbete dönme, sınır dolunca geçiş.
 
@@ -10,7 +10,7 @@ function createSession(meta) {
   fillIcons(pane);
   $('#panes').appendChild(pane);
   const s = {
-    sid, account, cwd: meta.cwd, pane, loaded: false, opened: false,
+    sid, account, cwd: meta.cwd, title: meta.title || null, pinned: !!meta.pinned, pane, loaded: false, opened: false, proj: {}, mcp: [],
     st: { running: false, busy: false, model: null, mode: 'default', models: [], rc: { state: 'off', url: '', detail: '' }, perms: [], effort: meta.effort || null, choice: meta.model || null },
     atts: [], unread: false, rcBusy: false, git: {}, files: [], tasks: new Map(), ctxUse: null, commands: null, limitShown: false, lastText: '',
     ta: $('.composer textarea', pane), sendBtn: $('.send', pane), composer: $('.composer', pane), attsBox: $('.atts', pane),
@@ -20,6 +20,7 @@ function createSession(meta) {
     login: () => openLogin(account),
     emptyTitle: () => T('Bugün ne yapalım?'),
     emptyText: () => `${A.accounts[account].label} · ${s.cwd}`,
+    onInit: () => refreshProject(s),
     onFile: (file) => { s.files = [file, ...s.files.filter((f) => f !== file)].slice(0, 40); if (sid === A.activeSid) renderCtx(); },
     onTask: (id, title) => { if (!s.tasks.has(id)) s.tasks.set(id, { id, title, status: 'run', events: [] }); if (sid === A.activeSid) renderCtx(); },
     onTaskDone: (id, bad) => { const t = s.tasks.get(id); if (t) { t.status = bad ? 'bad' : 'ok'; if (sid === A.activeSid) renderCtx(); } },
@@ -33,7 +34,7 @@ function createSession(meta) {
       for (const t of s.tasks.values()) if (t.status === 'run') t.status = 'ok';
       if (replay) return;
       refreshGit(s); refreshContext(s); refreshUsage(account);
-      if (!s.limitShown) notify(s, T('Claude işi bitirdi'), baseName(s.cwd) + ' · ' + A.accounts[account].label);
+      if (!s.limitShown) notify(s, T('Claude işi bitirdi'), sessName(s) + ' · ' + A.accounts[account].label);
     },
     onRateLimit: (info) => onRateLimit(s, info),
   });
@@ -102,7 +103,7 @@ async function ensureOpen(s) {
   if (s.opened || !A.auth[s.account] || !A.auth[s.account].loggedIn) return;
   s.opened = true;
   const res = await ikili.openSession(s.sid);
-  if (res.ok) { s.st = res.state; syncComposer(s); if (s.sid === A.activeSid) renderCtx(); }
+  if (res.ok) { s.st = res.state; syncComposer(s); if (s.sid === A.activeSid) renderCtx(); refreshProject(s); }
   else { s.opened = false; s.view.note(res.error, true); }
 }
 
@@ -111,6 +112,42 @@ async function refreshGit(s) {
   syncComposer(s);
   if (s.sid === A.activeSid) renderCtx();
 }
+// Talimat dosyası, bellek klasörü ve bağlı bağdaştırıcılar (sağ panel).
+async function refreshProject(s) {
+  const [proj, mcp] = await Promise.all([ikili.project(s.sid).catch(() => ({})), ikili.mcp(s.sid).catch(() => [])]);
+  s.proj = proj || {};
+  if (mcp && mcp.length) s.mcp = mcp;
+  if (s.sid === A.activeSid) renderCtx();
+}
+async function updateSession(s, patch) {
+  const r = await ikili.updateSession(s.sid, patch);
+  if (!r.ok) { toast(r.error); return; }
+  s.title = r.session.title || null; s.pinned = !!r.session.pinned;
+  syncAll();
+}
+// Sohbeti Markdown dosyası olarak indirir.
+async function exportConversation(s) {
+  const entries = await ikili.history(s.sid).catch(() => []);
+  const out = [`# ${sessName(s)}`, '', `${A.accounts[s.account].label} · ${s.cwd}`, ''];
+  for (const m of entries) {
+    if (m.parent_tool_use_id) continue;
+    if (m.type === 'ikili_user') out.push('## ' + T('Sen'), '', m.text || '', '');
+    else if (m.type === 'assistant') {
+      for (const b of (m.message && m.message.content) || []) {
+        if (b.type === 'text' && b.text.trim()) out.push('## Claude', '', b.text, '');
+        else if (b.type === 'tool_use') { const v = Object.values(b.input || {}).find((x) => typeof x === 'string') || ''; out.push(`> ${T('Araç')}: **${b.name}** ${String(v).replace(/\s+/g, ' ').slice(0, 160)}`, ''); }
+      }
+    }
+  }
+  if (out.length <= 4) { toast(T('Dışa aktarılacak ileti yok.')); return; }
+  const a = el('a');
+  a.href = URL.createObjectURL(new Blob([out.join('\n')], { type: 'text/markdown;charset=utf-8' }));
+  a.download = sessName(s).replace(/[\\/:*?"<>|]+/g, '-') + '-sohbet.md';
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast(T('Sohbet İndirilenler klasörüne kaydedildi.'));
+}
+
 async function refreshContext(s) {
   const r = await ikili.context(s.sid).catch(() => null);
   s.ctxUse = r && r.ok ? r : null;
@@ -135,6 +172,7 @@ async function activate(sid) {
   ensureOpen(s);
   refreshGit(s);
   refreshContext(s);
+  refreshProject(s);
   s.view.scrollDown(true);
   s.ta.focus();
 }

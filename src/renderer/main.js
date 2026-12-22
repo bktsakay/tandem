@@ -1,5 +1,5 @@
 'use strict';
-/* global A, $, el, btn, T, toast, baseName, fillIcons, translateDom, closeMenu, ikili,
+/* global A, $, el, btn, T, toast, baseName, sessName, fillIcons, translateDom, closeMenu, ikili,
    createSession, activate, syncComposer, renderSide, renderAccounts, renderCtx, closeDetail, settingsMenu,
    refreshAuth, refreshUsage, openPicker, startNewSession, wireDialogs, closeTopDialog, closeLogin, login */
 // Başlangıç: sunucu olaylarını bağlar, kısayolları ve bildirimleri kurar.
@@ -9,7 +9,7 @@ function syncAll() {
   $('#welcome').hidden = A.sess.size > 0;
   const name = $('#titleName');
   name.textContent = '';
-  if (s) name.append(baseName(s.cwd), el('i', '', '  ·  ' + A.accounts[s.account].label));
+  if (s) name.append(sessName(s), el('i', '', '  ·  ' + A.accounts[s.account].label));
   else name.textContent = 'Claude Duo';
   $('#titlePath').textContent = s ? s.cwd : '';
   const waiting = [...A.sess.values()].filter((x) => x.unread || x.st.perms.length).length;
@@ -96,7 +96,7 @@ async function main() {
     s.st.perms = [...s.st.perms.filter((x) => x.request_id !== p.request_id), p];
     if (s.loaded) s.view.addPerm(p);
     syncAll();
-    notify(s, p.tool === 'AskUserQuestion' ? T('Claude bir şey soruyor') : T('Claude izin bekliyor'), baseName(s.cwd) + ' · ' + A.accounts[s.account].label);
+    notify(s, p.tool === 'AskUserQuestion' ? T('Claude bir şey soruyor') : T('Claude izin bekliyor'), sessName(s) + ' · ' + A.accounts[s.account].label);
   });
   ikili.on('permdone', ({ id, request_id: rid }) => {
     const s = A.sess.get(id);
@@ -154,8 +154,7 @@ async function main() {
     if (ev.key === 'Escape' && !$('#menu').hidden) { closeMenu(); ev.preventDefault(); ev.stopPropagation(); return; }
     if (ev.key === 'Escape' && $('#ask').hidden && closeTopDialog()) { ev.preventDefault(); ev.stopPropagation(); return; }
     if (ev.ctrlKey && !ev.shiftKey && !ev.altKey && /^[1-9]$/.test(ev.key) && $('#login').hidden) {
-      const order = Object.keys(A.accounts).flatMap((aid) => [...A.sess.values()].filter((s) => s.account === aid));
-      const s = order[Number(ev.key) - 1];
+      const s = A.sess.get((A.order || [])[Number(ev.key) - 1]);
       ev.preventDefault(); ev.stopPropagation();
       if (s) activate(s.sid);
     }

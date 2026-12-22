@@ -313,3 +313,12 @@ button.crow:hover { background: var(--hover); }
 .foot .f-mode .t, .foot .f-model .t, .foot .f-effort .t { white-space: nowrap; }
 @container (max-width: 620px) { .foot .f-local { display: none; } }
 .composer-wrap { container-type: inline-size; }
+
+/* sabitlenmiş oturumlarda hesap rengi; açılır bölüm başlığı */
+.srow .adot { width: 7px; height: 7px; border-radius: 50%; background: var(--gc); flex: none; opacity: .9; }
+.srow:hover .adot, .srow.active .adot { display: none; }
+.sechead { display: flex; align-items: center; gap: 6px; width: 100%; padding: 0; font-size: 13.5px; font-weight: 600; text-align: left; }
+.sechead svg { width: 12px; height: 12px; transform: rotate(-90deg); transition: transform .12s; color: var(--muted); }
+.sechead.open svg { transform: none; }
+.sechead small { margin-left: auto; font-weight: 400; color: var(--muted); font-size: 13px; }
+.sechead + .crow { margin-top: 6px; }

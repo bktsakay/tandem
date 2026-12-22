@@ -28,6 +28,22 @@
   const EDIT_TOOLS = /^(Write|Edit|MultiEdit|NotebookEdit)$/;
   const toolKind = (n) => (EDIT_TOOLS.test(n) ? 'edit' : (/^(Bash|PowerShell)$/.test(n) ? 'cmd' : (n === 'Read' ? 'read' : (/^(Grep|Glob|WebSearch|WebFetch|ToolSearch)$/.test(n) ? 'search' : (/^(Task|Agent)$/.test(n) ? 'agent' : 'other')))));
 
+  const lineCount = (x) => (x ? String(x).split('\n').length : 0);
+  // Düzenleme araçlarının eklediği / sildiği satır sayısı (girdiden hesaplanır).
+  function toolDelta(name, i) {
+    i = i || {};
+    if (name === 'Write') return { add: lineCount(i.content), del: 0 };
+    if (name === 'Edit') return { add: lineCount(i.new_string), del: lineCount(i.old_string) };
+    if (name === 'MultiEdit' && Array.isArray(i.edits)) return i.edits.reduce((a, e) => ({ add: a.add + lineCount(e.new_string), del: a.del + lineCount(e.old_string) }), { add: 0, del: 0 });
+    return null;
+  }
+  function deltaNode(d) {
+    const n = el('span', 'tdelta');
+    if (d.add) n.append(el('span', 'da', '+' + d.add));
+    if (d.del) n.append(el('span', 'dd', '−' + d.del));
+    return n;
+  }
+
   function toolSummary(name, input) {
     const i = input || {};
     switch (name) {
@@ -166,6 +182,9 @@
       if (c.other) parts.push(T('{0} diğer araç', c.other));
       if (bad) parts.push(T('{0} başarısız', bad));
       g.sum.textContent = parts.join(', ');
+      const tot = g.items.reduce((a, t) => (t.delta ? { add: a.add + t.delta.add, del: a.del + t.delta.del } : a), { add: 0, del: 0 });
+      g.delta.textContent = '';
+      if (tot.add || tot.del) g.delta.append(deltaNode(tot));
       g.dot.className = 'tstatus ' + (run ? 'run' : (bad ? 'bad' : 'ok'));
       const single = g.items.length < 2;
       g.root.classList.toggle('single', single);
@@ -182,9 +201,10 @@
         const ghead = btn('tg-head');
         const dot = el('span', 'tstatus run');
         const sum = el('span', 'tgsum');
-        ghead.append(dot, sum, el('span', 'chev', '›'));
+        const gdelta = el('span', 'tgdelta');
+        ghead.append(dot, sum, gdelta, el('span', 'chev', '›'));
         const gbody = el('div', 'tg-body');
-        const g = { root, dot, sum, body: gbody, items: [], open: false };
+        const g = { root, dot, sum, delta: gdelta, body: gbody, items: [], open: false };
         ghead.addEventListener('click', () => { g.open = !g.open; groupSummary(g); });
         root.append(ghead, gbody);
         add(root, true);
@@ -193,14 +213,17 @@
       const card = el('div', 'tool');
       const head = btn('tool-head');
       const st = el('span', 'tstatus run');
-      head.append(st, el('span', 'tname', toolName(name)), el('span', 'tsum', toolSummary(name, input)), el('span', 'chev', '›'));
+      const delta = toolDelta(name, input);
+      head.append(st, el('span', 'tname', toolName(name)), el('span', 'tsum', toolSummary(name, input)));
+      if (delta && (delta.add || delta.del)) head.append(deltaNode(delta));
+      head.append(el('span', 'chev', '›'));
       const body = el('div', 'tool-body'); body.hidden = true;
       body.append(toolDetail(name, input));
       head.addEventListener('click', () => { body.hidden = !body.hidden; card.classList.toggle('open', !body.hidden); });
       card.append(head, body);
       const stick = nearBottom();
       group.body.append(card);
-      const item = { id, name, file, st, body, card, group };
+      const item = { id, name, file, st, body, card, group, delta };
       group.items.push(item);
       tools.set(id, item);
       groupSummary(group);
@@ -284,6 +307,7 @@
         return;
       }
       if (m.type === 'system') {
+        if (m.subtype === 'init' && !replay && hooks.onInit) hooks.onInit();
         if (m.subtype === 'compact_boundary') add(el('div', 'divider', T('Bağlam sıkıştırıldı')));
         else if (m.subtype === 'status' && m.status === 'requesting' && !replay) setTyping(true, T('Claude çalışıyor…'));
         return;

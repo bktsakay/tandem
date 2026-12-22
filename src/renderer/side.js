@@ -1,12 +1,55 @@
 'use strict';
-/* global A, $, el, btn, T, toast, icon, baseName, openMenu, askText, ikili, usagePeak, fmtReset,
+/* global A, $, el, btn, T, toast, icon, baseName, sessName, openMenu, askText, ikili, usagePeak, fmtReset, updateSession, exportConversation,
    activate, closeSession, resetSession, ensureOpen, openPicker, openLogin, openUsage, openConversations, syncAll, requestNotify */
 // Sol çubuk: hesap grupları altında oturumlar, en altta hesaplar (giriş, kullanım halkası, yönetim).
+
+function sessionRow(s, n, showAccount) {
+  const acc = A.accounts[s.account];
+  const row = btn('srow' + (s.sid === A.activeSid ? ' active' : ''), null, () => activate(s.sid));
+  row.style.setProperty('--gc', acc.color);
+  row.dataset.state = s.st.perms.length ? 'ask' : (s.st.busy ? 'busy' : (s.unread ? 'unread' : 'idle'));
+  row.title = `${sessName(s)} · ${acc.label}\n${s.cwd}${n <= 9 ? `  (Ctrl+${n})` : ''}`;
+  const more = el('span', 'more');
+  more.append(icon('dots'));
+  more.title = T('Oturum seçenekleri'); more.setAttribute('role', 'button'); more.setAttribute('aria-label', T('Oturum seçenekleri'));
+  more.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    openMenu(more, [
+      { label: T('Yeni sohbet'), sub: T('Eskisi Sohbetler\'de durur'), onClick: () => resetSession(s) },
+      { label: T('Sohbetler'), sub: T('Bu klasördeki eski sohbetlere dön'), onClick: () => openConversations(s) },
+      'hr',
+      { label: T('Yeniden adlandır'), onClick: async () => { const t = await askText(T('Oturumun adı'), sessName(s)); if (t) updateSession(s, { title: t === baseName(s.cwd) ? '' : t }); } },
+      { label: s.pinned ? T('Sabitlemeyi kaldır') : T('Sabitle'), onClick: () => updateSession(s, { pinned: !s.pinned }) },
+      { label: T('Sohbeti dışa aktar'), sub: T('Markdown dosyası olarak indir'), onClick: () => exportConversation(s) },
+      'hr',
+      { label: T('Klasörü değiştir'), onClick: () => openPicker({ mode: 'change', sid: s.sid }) },
+      { label: T('Klasörü aç'), onClick: () => ikili.openFolder(s.cwd) },
+      'hr',
+      { label: T('Oturumu kapat'), danger: true, onClick: () => closeSession(s) },
+    ]);
+  });
+  row.append(icon('code'), el('span', 'nm', sessName(s)));
+  if (showAccount) row.append(el('span', 'adot'));
+  row.append(el('span', 'st'), more);
+  return row;
+}
 
 function renderSide() {
   const box = $('#groups');
   box.textContent = '';
-  let n = 0;
+  A.order = [];
+  // Sabitlenmiş oturumlar en üstte, hesap rengiyle.
+  const pinned = [...A.sess.values()].filter((s) => s.pinned);
+  if (pinned.length) {
+    const g = el('div', 'group' + (A.closedGroups.has('pin') ? ' closed' : ''));
+    const head = el('div', 'ghead');
+    const tg = btn('gtoggle', null, () => { if (A.closedGroups.has('pin')) A.closedGroups.delete('pin'); else A.closedGroups.add('pin'); renderSide(); });
+    tg.append(T('Sabitlenmiş'), icon('chev'));
+    head.append(tg);
+    g.append(head);
+    for (const s of pinned) { A.order.push(s.sid); g.append(sessionRow(s, A.order.length, true)); }
+    box.append(g);
+  }
   for (const [aid, acc] of Object.entries(A.accounts)) {
     const g = el('div', 'group' + (A.closedGroups.has(aid) ? ' closed' : ''));
     g.style.setProperty('--gc', acc.color);
@@ -18,31 +61,9 @@ function renderSide() {
     add.append(icon('plus')); add.setAttribute('aria-label', T('{0} için yeni oturum', acc.label));
     head.append(tg, el('span', 'grow'), add);
     g.append(head);
-    const mine = [...A.sess.values()].filter((s) => s.account === aid);
-    if (!mine.length) g.append(el('div', 'gempty', T('Oturum yok')));
-    for (const s of mine) {
-      n++;
-      const row = btn('srow' + (s.sid === A.activeSid ? ' active' : ''), null, () => activate(s.sid));
-      row.dataset.state = s.st.perms.length ? 'ask' : (s.st.busy ? 'busy' : (s.unread ? 'unread' : 'idle'));
-      row.title = `${s.cwd}${n <= 9 ? `  (Ctrl+${n})` : ''}`;
-      const more = el('span', 'more');
-      more.append(icon('dots'));
-      more.title = T('Oturum seçenekleri'); more.setAttribute('role', 'button'); more.setAttribute('aria-label', T('Oturum seçenekleri'));
-      more.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        openMenu(more, [
-          { label: T('Yeni sohbet'), sub: T('Eskisi Sohbetler\'de durur'), onClick: () => resetSession(s) },
-          { label: T('Sohbetler'), sub: T('Bu klasördeki eski sohbetlere dön'), onClick: () => openConversations(s) },
-          'hr',
-          { label: T('Klasörü değiştir'), onClick: () => openPicker({ mode: 'change', sid: s.sid }) },
-          { label: T('Klasörü aç'), onClick: () => ikili.openFolder(s.cwd) },
-          'hr',
-          { label: T('Oturumu kapat'), danger: true, onClick: () => closeSession(s) },
-        ]);
-      });
-      row.append(icon('code'), el('span', 'nm', baseName(s.cwd)), el('span', 'st'), more);
-      g.append(row);
-    }
+    const mine = [...A.sess.values()].filter((s) => s.account === aid && !s.pinned);
+    if (!mine.length) g.append(el('div', 'gempty', [...A.sess.values()].some((s) => s.account === aid) ? T('Hepsi sabitlenmiş') : T('Oturum yok')));
+    for (const s of mine) { A.order.push(s.sid); g.append(sessionRow(s, A.order.length, false)); }
     box.append(g);
   }
 }

@@ -166,4 +166,13 @@ function loadConversation(configDir, cwd, id, slimToolResults) {
   return out.slice(-3000);
 }
 
-module.exports = { gitInfo, fileDiff, searchFiles, listConversations, loadConversation };
+// Klasörün talimat dosyası (CLAUDE.md) ve Claude Code'un o klasör için tuttuğu bellek klasörü.
+function projectInfo(configDir, cwd) {
+  const instr = ['CLAUDE.md', path.join('.claude', 'CLAUDE.md')].map((f) => path.join(cwd, f)).find((f) => { try { return fs.statSync(f).isFile(); } catch { return false; } }) || null;
+  const mem = path.join(projectDir(configDir, cwd), 'memory');
+  let memory = null;
+  try { if (fs.statSync(mem).isDirectory() && fs.readdirSync(mem).length) memory = mem; } catch { /* yok */ }
+  return { instructions: instr, memory };
+}
+
+module.exports = { gitInfo, fileDiff, searchFiles, listConversations, loadConversation, projectInfo };

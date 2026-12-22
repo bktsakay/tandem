@@ -27,6 +27,8 @@ const btn = (cls, text, onClick, title) => {
   if (onClick) b.addEventListener('click', onClick);
   return b;
 };
+// Oturumun görünen adı: verilmiş ad ya da klasör adı.
+const sessName = (s) => s.title || baseName(s.cwd);
 const baseName = (p) => (p || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p;
 
 // ---------- dil ----------
@@ -59,6 +61,10 @@ const ICONS = {
   branch: '<circle cx="6" cy="5" r="1.7"/><circle cx="6" cy="15" r="1.7"/><circle cx="14" cy="7" r="1.7"/><path d="M6 6.7v6.6M14 8.7c0 3-8 1.6-8 4.6"/>',
   remote: '<rect x="3" y="4.5" width="14" height="9" rx="1.5"/><path d="M7.5 16.5h5M10 13.5v3"/>',
   user: '<circle cx="10" cy="7.3" r="3"/><path d="M4.5 16c.6-2.7 2.8-4 5.5-4s4.9 1.3 5.5 4"/>',
+  pin: '<path d="M12.2 3.5 16.5 7.8l-2.2.6-2.6 2.6.3 3.3-1.2 1.2-3-3-3.6 3.6M7.8 12.5 4.5 9.2l1.2-1.2 3.3.3 2.6-2.6.6-2.2"/>',
+  book: '<path d="M4.5 4.5h4a2 2 0 0 1 1.5.7 2 2 0 0 1 1.5-.7h4v10.5h-4a2 2 0 0 0-1.5.7 2 2 0 0 0-1.5-.7h-4zM10 5.2v10.5"/>',
+  brain: '<path d="M7.5 4.2a2.3 2.3 0 0 0-2.3 2.6 2.6 2.6 0 0 0-1 4.4 2.6 2.6 0 0 0 2.6 4 2.2 2.2 0 0 0 3.2-.4V5.6a2.2 2.2 0 0 0-2.5-1.4zM12.5 4.2a2.3 2.3 0 0 1 2.3 2.6 2.6 2.6 0 0 1 1 4.4 2.6 2.6 0 0 1-2.6 4 2.2 2.2 0 0 1-3.2-.4"/>',
+  plug: '<path d="M7.5 3.5v3.2M12.5 3.5v3.2M5.5 6.7h9v2.6a4.5 4.5 0 0 1-9 0zM10 13.8v2.7"/>',
   dots: '<circle cx="5" cy="10" r=".9" fill="currentColor"/><circle cx="10" cy="10" r=".9" fill="currentColor"/><circle cx="15" cy="10" r=".9" fill="currentColor"/>',
   chev: '<path d="m5.5 8 4.5 4.5L14.5 8"/>',
   back: '<path d="M12 5.5 7.5 10l4.5 4.5"/>',

@@ -332,6 +332,15 @@ class Chat {
     } catch (e) { return { ok: false, error: e.message }; }
   }
 
+  // Bağlı bağdaştırıcılar (MCP sunucuları): ad, durum, araç sayısı.
+  async mcpStatus() {
+    if (!this.proc) return [];
+    try {
+      const r = await this.request({ subtype: 'mcp_status' }, 15000);
+      return (r.mcpServers || []).map((x) => ({ name: String(x.name || ''), status: String(x.status || ''), tools: Array.isArray(x.tools) ? x.tools.length : 0 }));
+    } catch { return []; }
+  }
+
   async contextUsage() {
     if (!this.proc) return { ok: false };
     try {

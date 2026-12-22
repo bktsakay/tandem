@@ -108,3 +108,6 @@ details.think summary { cursor: pointer; user-select: none; }
 .tgroup.single > .tg-head { display: none; }
 .tgroup.single > .tg-body { border: 0; padding: 0; display: block; }
 .msg.user .uimg { font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
+
+.tdelta, .tgdelta { flex: none; font: 12px var(--mono); display: inline-flex; gap: 6px; }
+.tdelta .da, .tgdelta .da { color: var(--ok); } .tdelta .dd, .tgdelta .dd { color: var(--danger); }

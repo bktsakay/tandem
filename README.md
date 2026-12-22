@@ -46,6 +46,8 @@ Elle kurmak istersen: `npm install`, sonra `npm run kisayol`. Klasörü taşırs
 
 - **Oturumlar (sol):** her oturum bir hesap + bir klasördür; hesap başına istediğin kadar oturum açılır.
   Kapatıp açınca geri gelirler. `Ctrl+1…9` ile geçilir. Satırdaki `⋯` menüsü: yeni sohbet, sohbetler, klasörü değiştir, kapat.
+- **Ad ve sabitleme:** `⋯` menüsünden oturuma ad verilir ya da oturum en üstteki **Sabitlenmiş** bölümüne alınır.
+  Aynı menüden sohbet Markdown dosyası olarak dışa aktarılır.
 - **Eski sohbetler:** `⋯` › **Sohbetler**, Claude Code'un o klasör için tuttuğu sohbetleri listeler; birine
   tıklayınca kaldığı yerden sürer.
 - **Hesaplar (sol alt):** giriş durumu, Giriş yap / Hesap değiştir / Çıkış yap, yeniden adlandırma ve
@@ -62,7 +64,8 @@ Elle kurmak istersen: `npm install`, sonra `npm run kisayol`. Klasörü taşırs
   Model, efor ve izin kipi kutunun altından seçilir.
 - **Görsel gönderme:** kutuya `Ctrl+V` ile yapıştır, sürükle-bırak ya da `+` düğmesi. Görsel geçici klasöre
   (`%TEMP%\claude-ikili`) PNG olarak kaydedilir, önizlemesi çıkar ve iletinin içine gömülür.
-- **Ortam paneli (sağ):** klasör, git dalı, hesap, bağlam doluluğu, **Remote Control** anahtarı, bu sohbette
+- **Ortam paneli (sağ):** klasör, git dalı, hesap, talimatlar (`CLAUDE.md`), bellek, bağlam doluluğu,
+  **Remote Control** anahtarı, bağlı bağdaştırıcılar (MCP), bu sohbette
   yazılan dosyalar (tıklayınca **farkı** açılır), git değişiklik sayısı ve arka plan görevleri (tıklayınca
   alt ajanın yazışması açılır).
 - **Bildirimler:** ⚙ menüsünden açılır. Pencere arkadayken iş bitince ya da izin beklenince Windows bildirimi gelir.

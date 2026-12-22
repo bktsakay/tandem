@@ -36,6 +36,9 @@ function renderCtx() {
   c1.append(crow('folder', baseName(s.cwd), { sub: s.cwd, onClick: () => ikili.openFolder(s.cwd), title: T('Klasörü Dosya Gezgini\'nde aç') }));
   if (s.git.branch) c1.append(crow('branch', s.git.branch));
   c1.append(crow('user', acc.label, { sub: a.loggedIn ? (a.email || T('giriş yapıldı')) : T('giriş yapılmadı') }));
+  if (s.proj.instructions) c1.append(crow('book', T('Talimatlar'), { sub: 'CLAUDE.md', onClick: () => ikili.openFile(s.sid, s.proj.instructions), title: s.proj.instructions + '\n' + T('Düzenleyicide aç') }));
+  else c1.append(crow('book', T('Talimatlar'), { sub: T('yok'), onClick: () => toast(T('Bu klasörde CLAUDE.md yok. Kutuya /init yazarak oluşturabilirsin.')) }));
+  if (s.proj.memory) c1.append(crow('brain', T('Bellek'), { onClick: () => ikili.openFolder(s.proj.memory), title: s.proj.memory + '\n' + T('Klasörü aç') }));
   if (s.ctxUse) c1.append(crow('gauge', T('Bağlam'), { right: `%${s.ctxUse.percentage} · ${num(s.ctxUse.total)} / ${num(s.ctxUse.max)} B` }));
   const rc = s.st.rc || { state: 'off' };
   const on = rc.state === 'on';
@@ -60,6 +63,18 @@ function renderCtx() {
     c1.append(links);
   } else if (on) c1.append(el('div', 'cnote', T('Açık: claude.ai/code ya da telefondaki Claude uygulamasından sürdürebilirsin.')));
   if (rc.state === 'failed' && rc.detail) c1.append(el('div', 'cnote bad', rc.detail));
+
+  // --- Bağdaştırıcılar: bağlı MCP sunucuları ---
+  if (s.mcp.length) {
+    const okCount = s.mcp.filter((m) => m.status === 'connected').length;
+    const c5 = el('section', 'sec');
+    const h = btn('sechead', null, () => { s.showMcp = !s.showMcp; renderCtx(); });
+    h.append(el('span', '', T('Bağdaştırıcılar')), icon('chev'), el('small', '', T('{0} bağlı', okCount)));
+    h.classList.toggle('open', !!s.showMcp);
+    h.setAttribute('aria-expanded', String(!!s.showMcp));
+    c5.append(h); body.append(c5);
+    if (s.showMcp) for (const m of s.mcp) c5.append(crow('plug', m.name, { dot: m.status === 'connected' ? 'ok' : (m.status === 'failed' ? 'bad' : ''), right: m.status === 'connected' ? T('{0} araç', m.tools) : m.status }));
+  }
 
   // --- Çıktılar: bu sohbette yazılan / düzenlenen dosyalar; tıklayınca farkı açılır ---
   if (s.files.length) {

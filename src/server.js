@@ -403,6 +403,14 @@ async function api(p, body) {
       saveStore();
       return { ok: true, settings: store.settings };
     }
+    case '/api/session/update': { // ad ve sabitleme
+      const meta = findSession(sid);
+      if (!meta) return { ok: false, error: 'Oturum bulunamadı.' };
+      if (typeof body.title === 'string') meta.title = body.title.trim().slice(0, 60) || null;
+      if (typeof body.pinned === 'boolean') meta.pinned = body.pinned;
+      saveStore();
+      return { ok: true, session: meta };
+    }
     case '/api/resume': { // eski bir sohbete dön
       const meta = findSession(sid);
       if (!meta) return { ok: false, error: 'Oturum bulunamadı.' };
@@ -421,6 +429,11 @@ async function api(p, body) {
       if (typeof body.url === 'string' && /^https?:\/\/[^\s"]+$/i.test(body.url)) openWithShell(body.url);
       else if (typeof body.reveal === 'string' && fs.existsSync(body.reveal)) spawn('explorer.exe', ['/select,' + path.resolve(body.reveal)], { detached: true, stdio: 'ignore' }).unref();
       else if (typeof body.dir === 'string' && isDir(body.dir)) openWithShell(path.resolve(body.dir));
+      else if (typeof body.file === 'string') { // yalnız oturumun talimat dosyası (CLAUDE.md) varsayılan düzenleyicide açılır
+        const mt = findSession(sid);
+        const info = mt ? project.projectInfo(ACCOUNTS[mt.account].configDir, mt.cwd) : {};
+        if (info.instructions && path.resolve(body.file) === path.resolve(info.instructions)) openWithShell(info.instructions);
+      }
       return { ok: true };
     }
     case '/api/auth/login': return startLogin(String(body.account), body.cols, body.rows);
@@ -488,6 +501,8 @@ async function handle(req, res) {
       }
       if (p === '/api/files') { const mt = findSession(url.searchParams.get('sid') || ''); return json(res, 200, mt ? await project.searchFiles(mt.cwd, url.searchParams.get('q') || '') : []); }
       if (p === '/api/diff') { const mt = findSession(url.searchParams.get('sid') || ''); return json(res, 200, mt ? await project.fileDiff(mt.cwd, url.searchParams.get('file') || '') : { ok: false }); }
+      if (p === '/api/mcp') { const c = chats.get(url.searchParams.get('sid') || ''); return json(res, 200, c ? await c.mcpStatus() : []); }
+      if (p === '/api/project') { const mt = findSession(url.searchParams.get('sid') || ''); return json(res, 200, mt ? project.projectInfo(ACCOUNTS[mt.account].configDir, mt.cwd) : {}); }
       if (p === '/api/commands') { const c = chats.get(url.searchParams.get('sid') || ''); return json(res, 200, c ? c.commands : []); }
       if (p === '/api/context') { const c = chats.get(url.searchParams.get('sid') || ''); return json(res, 200, c ? await c.contextUsage() : { ok: false }); }
       if (p === '/api/usage') return json(res, 200, await accountUsage(url.searchParams.get('account') || ''));
