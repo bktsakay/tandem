@@ -140,7 +140,7 @@ async function ensureOpen(s) {
 async function refreshGit(s) {
   s.git = await ikili.git(s.sid).catch(() => ({})) || {};
   syncComposer(s);
-  if (s.sid === A.activeSid) renderCtx();
+  if (s.sid === A.activeSid) { renderCtx(); renderTitle(); }
 }
 // Talimat dosyası, bellek klasörü ve bağlı bağdaştırıcılar (sağ panel).
 async function refreshProject(s) {

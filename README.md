@@ -83,6 +83,13 @@ Elle kurmak istersen: `npm install`, `npm run pencere`, sonra `npm run kisayol`.
 - **Terminal bölmesi:** başlıktaki düğme ya da `Ctrl+J`; oturumun klasöründe, o hesabın ayarlarıyla bir PowerShell açar.
 - **Görsel gönderme:** kutuya `Ctrl+V` ile yapıştır, sürükle-bırak ya da `+` düğmesi. Görsel geçici klasöre
   (`%TEMP%\claude-ikili`) PNG olarak kaydedilir, önizlemesi çıkar ve iletinin içine gömülür.
+- **Çalışma göstergesi:** Claude çalışırken dönen bir kıvılcım, o an ne yaptığını söyleyen yazı ("Komut çalıştırılıyor",
+  "Dosya düzenleniyor · app.ts") ve geçen süre.
+- **Dosya görünümü:** bir çıktıya ya da değişen dosyaya tıklayınca sağ panel genişler; satır numaralı, renklendirilmiş kod ve
+  son kayda göre eklenen / silinen satırlar gösterilir.
+- **Sağ tık menüsü:** tarayıcının menüsü yerine tıklanan yere göre uygulamanın kendi menüsü (oturum seçenekleri, kes / kopyala /
+  yapıştır, iletiyi ya da kodu kopyala, terminalde kopyala / yapıştır).
+- **Ayarlanabilir çubuklar:** sol oturum çubuğu ile sağ panel kenarından sürüklenerek genişletilir; çift tıklama varsayılana döndürür.
 - **Ortam paneli (sağ):** klasör, git dalı, hesap, talimatlar (`CLAUDE.md`), bellek, bağlam doluluğu, bu sohbetin
   kullanımı (Claude'un çalışma süresi, yazılan satırlar, belirteçler),
   **Remote Control** anahtarı, bağlı bağdaştırıcılar (MCP), bu sohbette
@@ -134,6 +141,7 @@ npm start
 | `src/renderer/ctx.js` | Sağ panel, görev ve fark ayrıntısı |
 | `src/renderer/dialogs.js` | Giriş, klasör, kullanım ve sohbetler pencereleri |
 | `src/terminal.js`, `src/renderer/term.js` | Terminal bölmesi |
+| `src/renderer/busy.js`, `hl.js`, `fileview.js`, `ctxmenu.js`, `resize.js` | Çalışma göstergesi, kod renklendirme, dosya görünümü, sağ tık menüsü, çubuk genişlikleri |
 | `src/ccsettings.js`, `src/settingsapi.js`, `src/renderer/settings.js` | Ayarlar: Claude Code ayar dosyaları, izin kuralları, bağdaştırıcılar |
 | `src/renderer/chat.js`, `md.js` | Sohbet görünümü ve Markdown çizici |
 | `src/renderer/i18n.js` | İngilizce karşılıklar |

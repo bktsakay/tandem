@@ -5,14 +5,25 @@
    toggleTerminal, wireTerminalEvents, openSettings, closeSettings, applyDuoSettings, openMenu */
 // Başlangıç: sunucu olaylarını bağlar, kısayolları ve bildirimleri kurar.
 
+// Üst çubuk: oturumun adı, hesabı ve (git deposuysa) üzerinde çalışılan dal.
+function renderTitle() {
+  const s = A.sess.get(A.activeSid);
+  const name = $('#titleName');
+  name.textContent = '';
+  if (s) name.append(sessName(s), el('i', '', A.accounts[s.account].label));
+  else name.textContent = 'Claude Duo';
+  name.title = s ? s.cwd : '';
+  const br = $('#titleBranch');
+  const branch = s && s.git && s.git.branch;
+  br.hidden = !branch;
+  br.textContent = '';
+  if (branch) { br.append(icon('branch'), el('span', '', branch)); br.title = T('Dal: {0}', branch); }
+}
+
 function syncAll() {
   const s = A.sess.get(A.activeSid);
   $('#welcome').hidden = !!s;
-  const name = $('#titleName');
-  name.textContent = '';
-  if (s) name.append(sessName(s), el('i', '', '  ·  ' + A.accounts[s.account].label));
-  else name.textContent = 'Claude Duo';
-  $('#titleName').title = s ? s.cwd : '';
+  renderTitle();
   $('#titleMore').hidden = !s;
   $('#termBtn').hidden = !s;
   const waiting = [...A.sess.values()].filter((x) => x.unread || x.st.perms.length).length;
@@ -142,7 +153,7 @@ async function main() {
     if (!s) return;
     s.st.perms = s.st.perms.filter((x) => x.request_id !== rid);
     s.view.removePerm(rid);
-    if (s.st.busy) s.view.setTyping(true, T('Claude çalışıyor…'));
+    if (s.st.busy) s.view.setTyping(true);
     syncAll();
   });
   ikili.on('exit', ({ id, code, stderr }) => {
@@ -195,6 +206,8 @@ async function main() {
   $('#ctxShow').addEventListener('click', () => setCtx(true));
   $('#ctxBack').addEventListener('click', () => closeDetail());
   document.addEventListener('mousedown', (ev) => { if (!$('#menu').hidden && !$('#menu').contains(ev.target)) closeMenu(); });
+  wireContextMenu();
+  wirePanelResize();
   // Sohbetteki bağlantılar varsayılan tarayıcıda açılır.
   document.addEventListener('click', (ev) => {
     const a = ev.target.closest && ev.target.closest('a[data-ext]');

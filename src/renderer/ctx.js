@@ -131,7 +131,9 @@ function renderCtx() {
 }
 
 // ---------- ayrıntı görünümü (görev yazışması ya da dosya farkı) ----------
-function showDetail(title) {
+// wide: dosya ve görev ayrıntısında panel genişler; kapanınca eski genişliğine döner.
+function showDetail(title, wide) {
+  document.body.classList.toggle('ctx-wide', !!wide);
   $('#ctxBody').hidden = true;
   const box = $('#ctxTask');
   box.textContent = ''; box.hidden = false; box.className = 'ctx-task';
@@ -143,35 +145,12 @@ function openTask(id) {
   const s = A.sess.get(A.activeSid);
   const t = s && s.tasks.get(id);
   if (!t) return;
-  const box = showDetail(t.title);
+  const box = showDetail(t.title, true);
   box.classList.add('chat');
   const view = createChatView(box, { answer: () => {}, emptyTitle: () => T('Henüz çıktı yok'), emptyText: () => T('Görev çalıştıkça adımları burada görünür.') });
   A.detail = { task: id, view };
   for (const m of t.events) view.handle({ ...m, parent_tool_use_id: null }, true);
   view.scrollDown(true);
-}
-async function openDiff(file) {
-  const s = A.sess.get(A.activeSid);
-  if (!s) return;
-  const box = showDetail(baseName(file));
-  A.detail = { file };
-  const bar = el('div', 'dbar');
-  bar.append(el('span', 'dpathtxt', file), btn('ghost', T('Klasörde göster'), () => ikili.reveal(file)));
-  box.append(bar);
-  const out = el('div', 'difftext');
-  out.textContent = T('Yükleniyor…');
-  box.append(out);
-  const r = await ikili.diff(s.sid, file);
-  if (!A.detail || A.detail.file !== file) return;
-  out.textContent = '';
-  if (!r.ok) { out.append(el('div', 'dnote bad', r.error || T('Fark alınamadı.'))); return; }
-  if (r.kind === 'file') out.append(el('div', 'dnote', T('Git\'te karşılaştırılacak sürüm yok; dosyanın tamamı gösteriliyor.')));
-  for (const line of r.text.split('\n')) {
-    if (r.kind === 'diff' && /^(diff --git|index |--- |\+\+\+ )/.test(line)) continue;
-    const cls = r.kind === 'file' ? 'ctx' : (line.startsWith('@@') ? 'hunk' : (line.startsWith('+') ? 'add' : (line.startsWith('-') ? 'del' : 'ctx')));
-    out.append(el('div', 'dl ' + cls, line || ' '));
-  }
-  if (r.cut) out.append(el('div', 'dnote', T('Çok uzun; yalnız başı gösteriliyor.')));
 }
 // Değişen dosyaların listesi (git); bir dosyaya tıklayınca farkı açılır.
 async function openChanges() {
@@ -198,6 +177,7 @@ async function openChanges() {
 function closeDetail(silent) {
   if (!A.detail && $('#ctxTask').hidden) return;
   A.detail = null;
+  document.body.classList.remove('ctx-wide');
   $('#ctxTask').hidden = true; $('#ctxTask').textContent = '';
   $('#ctxBody').hidden = false;
   $('#ctxBack').hidden = true;

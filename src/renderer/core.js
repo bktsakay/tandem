@@ -135,7 +135,8 @@ function openMenu(anchor, items, opts = {}) {
     menu.append(b);
   }
   menu.hidden = false;
-  const r = anchor.getBoundingClientRect();
+  // anchor bir öğe ya da imlecin konumu ({x, y}) olabilir (sağ tık menüsü).
+  const r = anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : { left: anchor.x, right: anchor.x, top: anchor.y, bottom: anchor.y - 6 };
   const mw = menu.offsetWidth; const mh = menu.offsetHeight;
   let left = opts.alignRight ? r.right - mw : r.left;
   left = Math.max(8, Math.min(left, window.innerWidth - mw - 8));

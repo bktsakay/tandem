@@ -1,5 +1,5 @@
 'use strict';
-/* global renderMd, ikili, T */
+/* global renderMd, ikili, T, createBusy, activityLabel */
 // Sohbet görünümü: Claude Code'un stream-json iletilerini balonlara, araç
 // kartlarına ve izin sorularına çevirir.
 (() => {
@@ -94,8 +94,8 @@
   window.createChatView = function createChatView(scroller, hooks) {
     const inner = el('div', 'chat-inner');
     scroller.append(inner);
-    const typing = el('div', 'typing'); typing.hidden = true;
-    typing.append(el('span', 'dots'), el('span', 'tlabel', T('Claude çalışıyor…')));
+    const busy = createBusy();
+    const typing = busy.node;
     const tools = new Map();  // tool_use_id -> araç kaydı
     const perms = new Map();  // request_id -> kart
     let live = null;          // akan metin: { node, text, raf }
@@ -139,6 +139,7 @@
       if (text) bubble.append(el('div', 'utext', text));
       for (const f of others) bubble.append(el('div', 'ufile', f.split(/[\\/]/).pop()));
       row.append(bubble);
+      row.rawText = text || '';
       // İletinin üzerine gelince: kopyala ve düzenle (metni yazı kutusuna geri koyar).
       if (text) {
         const acts = el('div', 'uacts');
@@ -155,6 +156,7 @@
     function attachCopy(row, text) {
       const b = btn('copymsg', T('Kopyala'), () => navigator.clipboard.writeText(text).then(() => { b.textContent = T('Kopyalandı'); setTimeout(() => { b.textContent = T('Kopyala'); }, 1400); }));
       row.append(b);
+      row.rawText = text; // sağ tık menüsündeki "İletiyi kopyala" için
     }
 
     function addText(text, isError, authFailed) {
@@ -298,6 +300,7 @@
           row.append(md);
           add(row);
           live = { node: md, text: '', raf: 0 };
+          if (!replay) setTyping(true, T('Yazıyor'));
         } else if (e.type === 'content_block_delta' && e.delta) {
           if (e.delta.type === 'text_delta' && live) {
             live.text += e.delta.text;
@@ -309,7 +312,7 @@
               cur.node.append(renderMd(cur.text));
               if (stick) scroller.scrollTop = scroller.scrollHeight;
             });
-          } else if (e.delta.type === 'thinking_delta') setTyping(true, T('Düşünüyor…'));
+          } else if (e.delta.type === 'thinking_delta' && !replay) setTyping(true, T('Düşünüyor'));
         }
         return;
       }
@@ -325,7 +328,7 @@
           } else if (b.type === 'tool_use') {
             endLive();
             addTool(b.id, b.name, b.input);
-            if (!replay) setTyping(true, T('{0} çalışıyor…', toolName(b.name)));
+            if (!replay) setTyping(true, activityLabel(b.name, b.input, toolName(b.name)));
           } else if (b.type === 'thinking' && b.thinking && b.thinking.trim()) {
             const d = el('details', 'think');
             d.append(el('summary', '', T('Düşünce')), el('div', 'thinktext', b.thinking));
@@ -338,13 +341,13 @@
         for (const b of (m.message && m.message.content) || []) {
           if (b.type === 'tool_result') setToolResult(b.tool_use_id, typeof b.content === 'string' ? b.content : '', b.is_error);
         }
-        if (!replay) setTyping(true, T('Claude çalışıyor…'));
+        if (!replay) setTyping(true, T('Düşünüyor'));
         return;
       }
       if (m.type === 'system') {
         if (m.subtype === 'init' && !replay && hooks.onInit) hooks.onInit();
         if (m.subtype === 'compact_boundary') add(el('div', 'divider', T('Bağlam sıkıştırıldı')));
-        else if (m.subtype === 'status' && m.status === 'requesting' && !replay) setTyping(true, T('Claude çalışıyor…'));
+        else if (m.subtype === 'status' && m.status === 'requesting' && !replay) setTyping(true);
         return;
       }
       if (m.type === 'result') {
@@ -388,9 +391,8 @@
       add(card);
     }
 
-    function setTyping(on, label) {
-      typing.hidden = !on;
-      if (label) typing.querySelector('.tlabel').textContent = label;
+    function setTyping(on, label, keep) {
+      busy.set(on, label, keep);
       if (on) scrollDown();
     }
 
@@ -471,7 +473,7 @@
       const card = permCard(p);
       perms.set(p.request_id, card);
       add(card, true);
-      setTyping(false);
+      setTyping(false, null, true);
       scrollDown(true);
     }
     function removePerm(requestId) {
@@ -486,7 +488,7 @@
       tools.clear(); perms.clear(); group = null; turnEdits = new Map();
       inner.textContent = '';
       inner.append(typing);
-      typing.hidden = true;
+      setTyping(false);
       empty = null;
       showEmpty();
     }
@@ -498,7 +500,7 @@
     }
 
     function note(text, isError) { add(el('div', 'divider' + (isError ? ' bad' : ''), text)); scrollDown(); }
-    function addNode(node) { endLive(); add(node); setTyping(false); scrollDown(true); }
+    function addNode(node) { endLive(); add(node); setTyping(false, null, true); scrollDown(true); }
 
     return { addUser, handle, addPerm, removePerm, clear, loadHistory, setTyping, note, addNode, hasPerms: () => perms.size > 0, scrollDown };
   };

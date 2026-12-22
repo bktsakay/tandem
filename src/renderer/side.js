@@ -14,6 +14,7 @@ function sessionRow(s, n) {
   more.append(icon('dots'));
   more.title = T('Oturum seçenekleri'); more.setAttribute('role', 'button'); more.setAttribute('aria-label', T('Oturum seçenekleri'));
   more.addEventListener('click', (ev) => { ev.stopPropagation(); sessionMenu(s, more); });
+  row.addEventListener('contextmenu', (ev) => { ev.preventDefault(); sessionMenu(s, { x: ev.clientX, y: ev.clientY }); });
   // Soldaki nokta oturumun hesabını gösterir.
   const dot = el('span', 'adot');
   dot.title = acc.label;

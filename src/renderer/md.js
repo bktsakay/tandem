@@ -44,7 +44,9 @@
     });
     head.append(copy);
     const pre = el('pre');
-    pre.append(el('code', '', code));
+    const body = el('code');
+    highlightCode(body, code, lang);
+    pre.append(body);
     wrap.append(head, pre);
     return wrap;
   }

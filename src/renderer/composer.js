@@ -217,7 +217,7 @@ async function submit(s) {
     if (res.autoTitle) s.autoTitle = res.autoTitle;
     s.lastUsed = res.lastUsed || Date.now();
     s.view.addUser(text, files, 0, res.uuid);
-    s.view.setTyping(true, T('Claude çalışıyor…'));
+    s.view.setTyping(true, T('Düşünüyor'));
     s.st.busy = true; s.opened = true; s.limitShown = false; s.lastText = text;
     s.ta.value = '';
     for (const f of s.atts) if (f.url && f.url.startsWith('blob:')) URL.revokeObjectURL(f.url);

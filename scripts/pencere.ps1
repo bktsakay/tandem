@@ -40,6 +40,8 @@ public class DuoWindow : Form
     static extern bool SetForegroundWindow(IntPtr hwnd);
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     static extern int SetCurrentProcessExplicitAppUserModelID(string id);
+    [DllImport("user32.dll")]
+    static extern bool IsZoomed(IntPtr hwnd);
 
     // Gorev cubugu bu sureci "PowerShell" olarak degil, kendi kimligiyle tanisin:
     // boylece dugmede pencerenin kendi simgesi gorunur ve PowerShell pencereleriyle gruplanmaz.
@@ -137,7 +139,10 @@ public class DuoWindow : Form
             RECT before = (RECT)Marshal.PtrToStructure(m.LParam, typeof(RECT));
             base.WndProc(ref m);
             RECT r = (RECT)Marshal.PtrToStructure(m.LParam, typeof(RECT));
-            r.top = before.top + (WindowState == FormWindowState.Maximized ? GetSystemMetrics(33) + GetSystemMetrics(92) : 0);
+            // Buyutulmus pencere ekranin disina cerceve kalinligi kadar tasar; ust kenar o kadar iceri alinir.
+            // WindowState bu ileti sirasinda henuz guncellenmemis olabilir, o yuzden Windows'a sorulur.
+            bool zoomed = IsZoomed(Handle) || WindowState == FormWindowState.Maximized;
+            r.top = before.top + (zoomed ? GetSystemMetrics(33) + GetSystemMetrics(92) : 0);
             Marshal.StructureToPtr(r, m.LParam, false);
             m.Result = IntPtr.Zero;
             return;
