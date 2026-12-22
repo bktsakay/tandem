@@ -57,12 +57,13 @@ Elle kurmak istersen: `npm install`, `npm run pencere`, sonra `npm run kisayol`.
 - **Otomatik ad:** oturum, sohbetin ilk iletisine göre adlandırılır; elle ad verirsen o geçerli olur.
 - **Ad ve sabitleme:** `⋯` menüsünden oturuma ad verilir ya da oturum en üstteki **Sabitlenmiş** bölümüne alınır.
   Aynı menüden sohbet Markdown dosyası olarak dışa aktarılır.
+- **Arama:** sol üstteki kutu (`Ctrl+K`) oturumları ad ve klasöre göre, tüm hesaplarda arar.
 - **Eski sohbetler:** `⋯` › **Sohbetler**, Claude Code'un o klasör için tuttuğu sohbetleri listeler; birine
   tıklayınca kaldığı yerden sürer.
 - **Hesap seçici (sol alt):** tek satır, seçili hesabı ve **kullanım halkasını** (en dolu sınırın yüzdesi) gösterir.
   Tıklayınca hesaplar arasında geçilir; giriş, çıkış, yeniden adlandırma ve hesap ekleme (en çok 8) aynı menüdedir.
   **Yeni oturum** seçili hesapla açılır.
-- **Kullanım ve sınırlar:** hesap menüsünden. 5 saatlik ve haftalık sınırın ne kadarının dolduğunu, ne kadar
+- **Kullanım ve sınırlar:** hesap menüsünden. Bir hesap %80 ve %95'i geçince bir kez uyarı gelir. 5 saatlik ve haftalık sınırın ne kadarının dolduğunu, ne kadar
   kaldığını ve ne zaman sıfırlanacağını gösterir (Claude Code'un kendi verisi).
 - **Sınır dolunca öbür hesaba geçiş:** bir hesabın sınırı dolduğunda sohbette bir kart çıkar; tek tıkla aynı
   klasörde, en boş girişli hesapla yeni bir oturum açılır ve son iletin kutuya taşınır. Sohbet geçmişi hesaplar
@@ -76,11 +77,15 @@ Elle kurmak istersen: `npm install`, `npm run pencere`, sonra `npm run kisayol`.
   Model, efor ve izin kipi kutunun altından seçilir. Alt satırdaki klasör düğmesi (Gezgin'de göster, depoyu GitHub'da aç,
   yolu kopyala, klasörü değiştir, terminalde aç), **Yerel** düğmesi (aynı klasörde yeni oturum, başka hesapla yeni oturum)
   ve dal düğmesi (dal değiştir, dal adını kopyala) birer menü açar.
+- **İletiyi düzenle:** kendi iletinin üzerine gelince **Düzenle**, metni yazı kutusuna geri koyar; **Kopyala** da oradadır.
+- **Geri al:** tur sonu dosya özetindeki düğme, o turun dosya değişikliklerini Claude Code'un denetim noktasından eski
+  haline döndürür (sohbet silinmez).
+- **Terminal bölmesi:** başlıktaki düğme ya da `Ctrl+J`; oturumun klasöründe, o hesabın ayarlarıyla bir PowerShell açar.
 - **Görsel gönderme:** kutuya `Ctrl+V` ile yapıştır, sürükle-bırak ya da `+` düğmesi. Görsel geçici klasöre
   (`%TEMP%\claude-ikili`) PNG olarak kaydedilir, önizlemesi çıkar ve iletinin içine gömülür.
 - **Ortam paneli (sağ):** klasör, git dalı, hesap, talimatlar (`CLAUDE.md`), bellek, bağlam doluluğu,
   **Remote Control** anahtarı, bağlı bağdaştırıcılar (MCP), bu sohbette
-  yazılan dosyalar (tıklayınca **farkı** açılır), git değişiklik sayısı ve arka plan görevleri (tıklayınca
+  yazılan dosyalar (tıklayınca **farkı** açılır), git değişiklik sayısı (tıklayınca değişen tüm dosyalar listelenir) ve arka plan görevleri (tıklayınca
   alt ajanın yazışması açılır).
 - **Bildirimler:** ⚙ menüsünden açılır. Pencere arkadayken iş bitince ya da izin beklenince Windows bildirimi gelir.
 - **Dil:** ⚙ menüsünden Türkçe / English.
@@ -119,6 +124,7 @@ npm start
 | `src/renderer/side.js` | Sol çubuk, hesaplar, kullanım halkaları, ayarlar |
 | `src/renderer/ctx.js` | Sağ panel, görev ve fark ayrıntısı |
 | `src/renderer/dialogs.js` | Giriş, klasör, kullanım ve sohbetler pencereleri |
+| `src/terminal.js`, `src/renderer/term.js` | Terminal bölmesi |
 | `src/renderer/chat.js`, `md.js` | Sohbet görünümü ve Markdown çizici |
 | `src/renderer/i18n.js` | İngilizce karşılıklar |
 | `scripts/` | Pencere (WebView2), masaüstü kısayolu ve Windows klasör penceresi betikleri |

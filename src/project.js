@@ -170,6 +170,24 @@ function loadConversation(configDir, cwd, id, slimToolResults) {
   return out.slice(-3000);
 }
 
+// Değişen dosyalar (sağ paneldeki "Değişiklikler" görünümü): izlenen dosyalardaki fark + izlenmeyen yeni dosyalar.
+async function listChanges(cwd) {
+  const num = await git(cwd, ['diff', '--numstat', 'HEAD']);
+  if (num === null) return null; // git deposu değil
+  const out = [];
+  for (const line of num.split('\n')) {
+    const m = /^(\d+|-)\t(\d+|-)\t(.+)$/.exec(line);
+    if (m) out.push({ file: m[3], add: Number(m[1]) || 0, del: Number(m[2]) || 0, isNew: false });
+  }
+  const un = (await git(cwd, ['ls-files', '-o', '--exclude-standard'])) || '';
+  for (const f of un.split('\n').filter(Boolean).slice(0, 200)) {
+    let add = 0;
+    try { const st = fs.statSync(path.join(cwd, f)); if (st.size < 512 * 1024) add = fs.readFileSync(path.join(cwd, f), 'utf8').split('\n').length; } catch { /* okunamadı */ }
+    out.push({ file: f, add, del: 0, isNew: true });
+  }
+  return out.slice(0, 300);
+}
+
 // Yerel dallar (alt satırdaki dal menüsü) ve dal değiştirme.
 async function listBranches(cwd) {
   const out = await git(cwd, ['branch', '--format=%(refname:short)', '--sort=-committerdate']);
@@ -194,4 +212,4 @@ function projectInfo(configDir, cwd) {
   return { instructions: instr, memory };
 }
 
-module.exports = { gitInfo, fileDiff, searchFiles, listConversations, loadConversation, projectInfo, listBranches, switchBranch };
+module.exports = { gitInfo, fileDiff, searchFiles, listConversations, loadConversation, projectInfo, listBranches, switchBranch, listChanges };

@@ -1,6 +1,6 @@
 'use strict';
 /* global A, $, el, btn, T, toast, icon, sessName, openMenu, askText, ikili, usagePeak, fmtReset, sessionMenu,
-   activate, deactivate, ensureOpen, openLogin, openUsage, syncAll, requestNotify */
+   activate, deactivate, ensureOpen, openLogin, openUsage, syncAll, requestNotify, notifyRaw */
 // Sol çubuk: tek oturum listesi (en son kullanılan üstte, hesap rengi noktayla),
 // en altta tek satırlık hesap seçici (giriş, kullanım, hesap yönetimi).
 
@@ -25,6 +25,19 @@ function renderSide() {
   const box = $('#groups');
   box.textContent = '';
   A.order = [];
+  // Arama: ad ya da klasörde geçen oturumlar, tüm hesaplardan.
+  const q = A.query.trim().toLocaleLowerCase('tr');
+  if (q) {
+    const hits = [...A.sess.values()].filter((s) => (sessName(s) + ' ' + s.cwd).toLocaleLowerCase('tr').includes(q)).sort((a, b) => (b.lastUsed || 0) - (a.lastUsed || 0));
+    if (!hits.length) { box.append(el('div', 'gempty', T('Eşleşen oturum yok'))); return; }
+    const g = el('div', 'group');
+    const head = el('div', 'ghead');
+    head.append(el('span', 'gtoggle', T('{0} sonuç', hits.length)));
+    g.append(head);
+    for (const s of hits) { A.order.push(s.sid); g.append(sessionRow(s, A.order.length)); }
+    box.append(g);
+    return;
+  }
   // Liste yalnız alttaki seçicide seçili hesabın oturumlarını gösterir.
   const mine = [...A.sess.values()].filter((s) => s.account === A.current);
   const all = mine.filter((s) => !s.archived);
@@ -187,6 +200,18 @@ async function refreshUsage(aid, force) {
   if (!force && usageAt[aid] && Date.now() - usageAt[aid] < 60000) return A.usage[aid];
   usageAt[aid] = Date.now();
   const u = await ikili.usage(aid).catch(() => null);
-  if (u && u.ok) { A.usage[aid] = u; renderAccounts(); }
+  if (u && u.ok) { A.usage[aid] = u; renderAccounts(); warnUsage(aid); }
   return u;
+}
+// Bir hesap %80 ve %95'i geçtiğinde bir kez haber verilir.
+function warnUsage(aid) {
+  const p = usagePeak(A.usage[aid]);
+  if (!p) return;
+  const level = p.pct >= 95 ? 95 : (p.pct >= 80 ? 80 : 0);
+  const last = A.warned[aid];
+  A.warned[aid] = level;
+  if (last === undefined || level <= last || !level) return; // ilk okumada ve düşüşte uyarı yok
+  const text = T('{0}: {1} sınırı %{2} doldu.', A.accounts[aid].label, p.name, p.pct);
+  toast(text);
+  notifyRaw(T('Kullanım sınırına yaklaşıyorsun'), text + (p.resets_at ? ' ' + fmtReset(p.resets_at) : ''), 'duo-usage-' + aid);
 }

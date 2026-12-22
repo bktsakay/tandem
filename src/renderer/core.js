@@ -12,6 +12,8 @@ const A = {
   recents: [],
   homeDir: '',
   settings: { lang: 'tr', notify: false },
+  query: '',             // sol çubuktaki oturum araması
+  warned: {},            // hesap -> en son uyarılan kullanım eşiği (80 / 95)
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -71,6 +73,8 @@ const ICONS = {
   back: '<path d="M12 5.5 7.5 10l4.5 4.5"/>',
   up: '<path d="M10 15.5v-11M5.5 9 10 4.5 14.5 9"/>',
   close: '<path d="m5.5 5.5 9 9M14.5 5.5l-9 9"/>',
+  terminal: '<rect x="3" y="4.5" width="14" height="11" rx="2"/><path d="m6.5 8.3 2 1.7-2 1.7M10.5 12h3"/>',
+  search: '<circle cx="9" cy="9" r="4.5"/><path d="m12.5 12.5 3.5 3.5"/>',
   task: '<rect x="3.5" y="4.5" width="13" height="11" rx="2"/><path d="m7 8.5 2 1.8-2 1.8M11 12.2h2.5"/>',
   gauge: '<path d="M4 13.5a6.5 6.5 0 1 1 12 0M10 11l3-3.5"/>',
   history: '<path d="M4 10a6 6 0 1 0 1.9-4.4M4 4.5v3h3M10 7v3.2l2.2 1.3"/>',

@@ -1,7 +1,7 @@
 'use strict';
 /* global A, $, el, btn, T, toast, baseName, sessName, fillIcons, ikili, createChatView, fmtReset, usagePeak,
    wireComposer, wireDrop, syncComposer, syncAll, renderSide, renderCtx, closeDetail, openLogin, refreshUsage, notify, openDiff, openTask,
-   openMenu, askText, modeName, MODES, openPicker, openConversations */
+   openMenu, askText, modeName, MODES, openPicker, openConversations, stopTerminal */
 // Oturum yaşam döngüsü: oluşturma, etkinleştirme, sıfırlama, eski sohbete dönme, sınır dolunca geçiş.
 
 function createSession(meta) {
@@ -26,6 +26,21 @@ function createSession(meta) {
     onTask: (id, title) => { if (!s.tasks.has(id)) s.tasks.set(id, { id, title, status: 'run', events: [] }); syncRunChip(s); if (sid === A.activeSid) renderCtx(); },
     onTaskDone: (id, bad) => { const t = s.tasks.get(id); if (t) { t.status = bad ? 'bad' : 'ok'; syncRunChip(s); if (sid === A.activeSid) renderCtx(); } },
     openFile: (file) => openDiff(file),
+    editMessage: (text) => { s.ta.value = text; s.ta.dispatchEvent(new Event('input')); s.ta.focus(); s.ta.setSelectionRange(text.length, text.length); },
+    rewind: async (uuid, anchor) => {
+      const dry = await ikili.rewind(sid, uuid, true);
+      if (!dry.ok) { toast(dry.error || T('Bu tur geri alınamıyor.')); return; }
+      openMenu(anchor, [
+        { head: dry.files != null ? T('{0} dosya eski haline dönecek', dry.files) : T('Bu turun dosya değişiklikleri geri alınsın mı?') },
+        { label: T('Evet, geri al'), sub: T('Dosyalar bu iletiden önceki haline döner; sohbet silinmez'), danger: true, onClick: async () => {
+          const r = await ikili.rewind(sid, uuid, false);
+          if (!r.ok) { toast(r.error || T('Geri alınamadı')); return; }
+          s.view.note(T('Dosya değişiklikleri geri alındı.'));
+          refreshGit(s);
+        } },
+        { label: T('Vazgeç'), onClick: () => {} },
+      ], { alignRight: true });
+    },
     onSub: (id, m) => {
       const t = s.tasks.get(id);
       if (!t) return;
@@ -60,6 +75,7 @@ async function newSession(account, cwd, draft) {
 
 async function closeSession(s) {
   await ikili.close(s.sid);
+  if (s.xterm) s.xterm.dispose();
   for (const f of s.atts) if (f.url && f.url.startsWith('blob:')) URL.revokeObjectURL(f.url);
   s.pane.remove();
   A.sess.delete(s.sid);
@@ -84,7 +100,7 @@ async function resetSession(s, cwd) {
   if (!res.ok) { toast(res.error); return; }
   s.cwd = res.session.cwd;
   s.autoTitle = null;
-  if (cwd) s.git = {};
+  if (cwd) { s.git = {}; stopTerminal(s); }
   clearSessionView(s);
   A.recents = await ikili.recents();
   syncAll();

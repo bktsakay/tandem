@@ -160,3 +160,11 @@ details.think summary { cursor: pointer; user-select: none; }
 .tcbar { display: inline-flex; gap: 1px; flex: none; height: 4px; border-radius: 2px; overflow: hidden; }
 .tcbar i { display: block; height: 100%; }
 .tcbar .a { background: var(--ok); } .tcbar .d { background: var(--danger); }
+
+/* kullanıcı iletisinin altındaki düğmeler ve tur özetindeki "Geri al" */
+.msg.user .uacts { display: flex; gap: 2px; margin-top: 2px; }
+.msg.user .uacts .copymsg { margin-top: 0; align-self: auto; }
+.msg.user:hover .uacts .copymsg, .msg.user .uacts .copymsg:focus-visible { opacity: 1; }
+.tchead .grow { flex: 1; }
+.tchead .undo { color: var(--muted); font-size: 13px; padding: 2px 8px; border-radius: 6px; }
+.tchead .undo:hover { background: var(--hover); color: var(--text); }

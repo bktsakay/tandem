@@ -90,7 +90,7 @@ function renderCtx() {
     const c3 = sec(T('Değişiklikler'));
     const d = el('span', 'diff');
     d.append(el('span', 'plus-n', '+' + s.git.added.toLocaleString(locale())), el('span', 'minus-n', '−' + s.git.removed.toLocaleString(locale())));
-    c3.append(crow('branch', d));
+    c3.append(crow('branch', d, { onClick: () => openChanges(), title: T('Değişen dosyaları göster'), right: '›' }));
   }
 
   // --- Arka plan görevleri: alt ajanlar ---
@@ -152,6 +152,28 @@ async function openDiff(file) {
   }
   if (r.cut) out.append(el('div', 'dnote', T('Çok uzun; yalnız başı gösteriliyor.')));
 }
+// Değişen dosyaların listesi (git); bir dosyaya tıklayınca farkı açılır.
+async function openChanges() {
+  const s = A.sess.get(A.activeSid);
+  if (!s) return;
+  const box = showDetail(T('Değişiklikler'));
+  A.detail = { changes: true };
+  box.append(el('div', 'dnote', T('Yükleniyor…')));
+  const list = await ikili.changes(s.sid).catch(() => []);
+  if (!A.detail || !A.detail.changes) return;
+  box.textContent = '';
+  if (!list.length) { box.append(el('div', 'dnote', T('Kaydedilmemiş değişiklik yok.'))); return; }
+  const wrap = el('div', 'chlist');
+  for (const f of list) {
+    const d = el('span', 'diff');
+    if (f.add) d.append(el('span', 'plus-n', '+' + f.add));
+    if (f.del) d.append(el('span', 'minus-n', '−' + f.del));
+    const dir = f.file.includes('/') ? f.file.slice(0, f.file.lastIndexOf('/')) : '';
+    wrap.append(crow(f.isNew ? 'plus' : 'code', baseName(f.file), { sub: dir + (f.isNew ? (dir ? ' · ' : '') + T('yeni') : ''), right: d, onClick: () => openDiff(f.file), title: f.file }));
+  }
+  box.append(wrap);
+}
+
 function closeDetail(silent) {
   if (!A.detail && $('#ctxTask').hidden) return;
   A.detail = null;

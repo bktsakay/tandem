@@ -102,6 +102,7 @@
     let empty = null;
     let group = null;         // art arda gelen araçların toplandığı kutu
     let turnEdits = new Map(); // bu turda düzenlenen dosyalar: yol -> { add, del }
+    let turnUuid = null;       // bu turu başlatan iletinin kimliği (geri alma için)
 
     const nearBottom = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 140;
     const scrollDown = (force) => { if (force || nearBottom()) scroller.scrollTop = scroller.scrollHeight; };
@@ -122,8 +123,9 @@
     inner.append(typing);
     showEmpty();
 
-    function addUser(text, files, images) {
+    function addUser(text, files, images, uuid) {
       turnEdits = new Map();
+      turnUuid = uuid || null;
       const row = el('div', 'msg user');
       const bubble = el('div', 'bubble');
       const imgs = (files || []).filter((f) => /\.png$/i.test(f));
@@ -137,6 +139,14 @@
       if (text) bubble.append(el('div', 'utext', text));
       for (const f of others) bubble.append(el('div', 'ufile', f.split(/[\\/]/).pop()));
       row.append(bubble);
+      // İletinin üzerine gelince: kopyala ve düzenle (metni yazı kutusuna geri koyar).
+      if (text) {
+        const acts = el('div', 'uacts');
+        const copy = btn('copymsg', T('Kopyala'), () => navigator.clipboard.writeText(text).then(() => { copy.textContent = T('Kopyalandı'); setTimeout(() => { copy.textContent = T('Kopyala'); }, 1400); }));
+        acts.append(copy);
+        if (hooks.editMessage) acts.append(btn('copymsg', T('Düzenle'), () => hooks.editMessage(text)));
+        row.append(acts);
+      }
       add(row);
       scrollDown(true);
     }
@@ -276,7 +286,7 @@
     }
 
     function handle(m, replay) {
-      if (m.type === 'ikili_user') { addUser(m.text, m.files, m.images); return; }
+      if (m.type === 'ikili_user') { addUser(m.text, m.files, m.images, m.uuid); return; }
       if (m.type === 'rate_limit_event') { if (!replay && hooks.onRateLimit) hooks.onRateLimit(m.rate_limit_info || {}); return; }
       if (m.parent_tool_use_id) { if (hooks.onSub) hooks.onSub(m.parent_tool_use_id, m); return; } // alt ajan yazışmaları sağ panelde
       if (m.type === 'stream_event') {
@@ -356,7 +366,9 @@
       const tot = files.reduce((a, [, d]) => ({ add: a.add + d.add, del: a.del + d.del }), { add: 0, del: 0 });
       const card = el('div', 'turncard');
       const head = el('div', 'tchead');
-      head.append(el('span', '', T('{0} dosya değişti', files.length)), deltaNode(tot));
+      head.append(el('span', '', T('{0} dosya değişti', files.length)), deltaNode(tot), el('span', 'grow'));
+      // Geri al: bu turun dosya değişikliklerini Claude Code'un denetim noktasından eski haline döndürür.
+      if (turnUuid && hooks.rewind) { const uuid = turnUuid; const b = btn('undo', T('Geri al'), () => hooks.rewind(uuid, b)); head.append(b); }
       card.append(head);
       const max = Math.max(1, ...files.map(([, d]) => d.add + d.del));
       for (const [file, d] of files.slice(0, 12)) {

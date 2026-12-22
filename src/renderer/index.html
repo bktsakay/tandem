@@ -22,6 +22,9 @@
   <nav class="side-nav">
     <button id="newBtn" class="navrow" type="button"><span data-icon="plus"></span>Yeni oturum</button>
   </nav>
+  <div class="side-search">
+    <input id="sessSearch" type="search" spellcheck="false" autocomplete="off" placeholder="Oturum ara…  (Ctrl+K)" aria-label="Oturum ara">
+  </div>
   <nav id="groups"></nav>
   <div id="accounts" class="accounts" aria-label="Hesaplar"></div>
 </aside>
@@ -32,6 +35,7 @@
     <div id="title"><b id="titleName"></b></div>
     <button id="titleMore" class="tool icon" type="button" title="Oturum seçenekleri" aria-label="Oturum seçenekleri" aria-haspopup="menu" data-icon="dots" hidden></button>
     <div class="grow"></div>
+    <button id="termBtn" class="tool icon" type="button" title="Terminal (Ctrl+J)" aria-label="Terminal" data-icon="terminal" hidden></button>
     <button id="ctxShow" class="tool icon" type="button" title="Bağlam panelini göster" aria-label="Bağlam panelini göster" data-icon="panel" hidden></button>
   </header>
   <div id="panes">
@@ -151,6 +155,10 @@
       <div class="chat" tabindex="-1"></div>
       <div class="dropveil" hidden><div>Görseli buraya bırak</div></div>
     </div>
+    <div class="termpane" hidden>
+      <div class="termhead"><span>Terminal</span><span class="grow"></span><button class="tool icon termclose" type="button" title="Terminali gizle" aria-label="Terminali gizle" data-icon="close"></button></div>
+      <div class="termbox"></div>
+    </div>
     <div class="composer-wrap">
       <button class="runchip" type="button" hidden></button>
       <div class="composer">
@@ -188,6 +196,7 @@
 <script src="/side.js"></script>
 <script src="/ctx.js"></script>
 <script src="/dialogs.js"></script>
+<script src="/term.js"></script>
 <script src="/main.js"></script>
 </body>
 </html>

@@ -15,6 +15,7 @@ const pty = require('@lydell/node-pty');
 const { WebSocketServer } = require('ws');
 const { Chat, claudeCommand, buildEnv, runOnce } = require('./claude');
 const project = require('./project');
+const terminal = require('./terminal');
 
 const HOME = os.homedir();
 const ROOT = path.join(__dirname, '..');
@@ -336,7 +337,15 @@ async function api(p, body) {
   const sid = typeof body.sid === 'string' ? body.sid : '';
   switch (p) {
     case '/api/new': return newSession(body);
+    case '/api/term/start': {
+      const meta = findSession(sid);
+      if (!meta || !isDir(meta.cwd)) return { ok: false, error: 'Oturum bulunamadı.' };
+      return terminal.start(sid, meta.cwd, buildEnv(ACCOUNTS[meta.account]), body.cols, body.rows, push);
+    }
+    case '/api/term/stop': { terminal.stop(sid); return { ok: true }; }
+    case '/api/rewind': { const c = chats.get(sid); return c ? c.rewind(String(body.uuid || ''), !!body.dry) : { ok: false, error: 'Claude çalışmıyor; önce bir ileti gönder.' }; }
     case '/api/close': {
+      terminal.stop(sid);
       dropChat(sid);
       clearHist(sid);
       store.sessions = store.sessions.filter((x) => x.sid !== sid);
@@ -352,7 +361,7 @@ async function api(p, body) {
       const files = (Array.isArray(body.files) ? body.files : []).filter(inTmp).map((f) => path.resolve(f));
       const res = chat.send(text, files);
       if (res.ok) {
-        logHist(sid, { type: 'ikili_user', text, files });
+        logHist(sid, { type: 'ikili_user', text, files, uuid: res.uuid });
         // Sohbetin ilk iletisi oturumun otomatik adı olur (elle ad verilmediyse).
         const meta = findSession(sid);
         if (meta) { meta.lastUsed = Date.now(); res.lastUsed = meta.lastUsed; saveStore(); }
@@ -399,6 +408,7 @@ async function api(p, body) {
         if (typeof body.cwd !== 'string' || !isDir(body.cwd)) return { ok: false, error: 'Klasör bulunamadı: ' + body.cwd };
         meta.cwd = path.resolve(body.cwd);
         pushRecent(meta.cwd);
+        terminal.stop(sid);
       }
       dropChat(sid);
       clearHist(sid);
@@ -564,6 +574,7 @@ async function handle(req, res) {
       }
       if (p === '/api/files') { const mt = findSession(url.searchParams.get('sid') || ''); return json(res, 200, mt ? await project.searchFiles(mt.cwd, url.searchParams.get('q') || '') : []); }
       if (p === '/api/diff') { const mt = findSession(url.searchParams.get('sid') || ''); return json(res, 200, mt ? await project.fileDiff(mt.cwd, url.searchParams.get('file') || '') : { ok: false }); }
+      if (p === '/api/changes') { const mt = findSession(url.searchParams.get('sid') || ''); return json(res, 200, mt ? (await project.listChanges(mt.cwd)) || [] : []); }
       if (p === '/api/branches') { const mt = findSession(url.searchParams.get('sid') || ''); return json(res, 200, mt ? await project.listBranches(mt.cwd) : []); }
       if (p === '/api/mcp') { const c = chats.get(url.searchParams.get('sid') || ''); return json(res, 200, c ? await c.mcpStatus() : []); }
       if (p === '/api/project') { const mt = findSession(url.searchParams.get('sid') || ''); return json(res, 200, mt ? project.projectInfo(ACCOUNTS[mt.account].configDir, mt.cwd) : {}); }
@@ -661,6 +672,7 @@ function openBrowserWindow(url) {
 
 function shutdown() {
   killAuth();
+  terminal.stopAll();
   for (const sid of [...chats.keys()]) dropChat(sid);
   try { const l = JSON.parse(fs.readFileSync(LOCK_FILE, 'utf8')); if (l.pid === process.pid) fs.unlinkSync(LOCK_FILE); } catch { /* geç */ }
   setTimeout(() => process.exit(0), 500);
@@ -696,8 +708,10 @@ async function main() {
       if (client && client.readyState === 1) { try { client.close(4000, 'yerine yenisi'); } catch { /* geç */ } }
       client = ws; clearTimeout(idleTimer);
       ws.send(JSON.stringify({ t: 'hello', states: Object.fromEntries([...chats].map(([sid, c]) => [sid, c.state()])) }));
-      ws.on('message', (raw) => { // yalnız giriş penceresinin klavyesi
+      ws.on('message', (raw) => { // giriş penceresinin ve terminal bölmesinin klavyesi
         let m; try { m = JSON.parse(raw.toString()); } catch { return; }
+        if (m.t === 'term-in') { terminal.write(String(m.id), m.d); return; }
+        if (m.t === 'term-rs') { terminal.resize(String(m.id), m.c, m.r); return; }
         if (!authPty) return;
         try {
           if (m.t === 'auth-in' && typeof m.d === 'string') authPty.proc.write(m.d);

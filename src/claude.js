@@ -7,6 +7,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const crypto = require('crypto');
 const { spawn } = require('child_process');
 
 const HOME = os.homedir();
@@ -119,7 +120,9 @@ class Chat {
     this.gotTurn = false;
     if (this.account.configDir) { try { fs.mkdirSync(this.account.configDir, { recursive: true }); } catch { /* CLI oluşturur */ } }
     let p;
-    try { p = spawn(cmd.file, args, { cwd: this.cwd, env: buildEnv(this.account), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }); }
+    // Dosya denetim noktaları açık: bir turun dosya değişiklikleri "Geri al" ile eski haline döndürülebilir.
+    const env = { ...buildEnv(this.account), CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING: '1' };
+    try { p = spawn(cmd.file, args, { cwd: this.cwd, env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }); }
     catch (e) { return { ok: false, error: 'Başlatılamadı: ' + e.message }; }
     this.proc = p; this.buf = ''; this.stderr = '';
     p.stdout.setEncoding('utf8');
@@ -274,13 +277,14 @@ class Chat {
     if (paths.length) body += (body ? '\n\n' : '') + 'Ekli dosyalar:\n' + paths.map((p) => `- ${p}`).join('\n');
     if (body) content.push({ type: 'text', text: body });
     if (!content.length) return { ok: false, error: 'Boş ileti' };
-    const msg = { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null, session_id: this.claudeId || '' };
+    const uuid = crypto.randomUUID(); // geri alma bu kimlikle yapılır
+    const msg = { type: 'user', uuid, message: { role: 'user', content }, parent_tool_use_id: null, session_id: this.claudeId || '' };
     this.lastSent = msg;
     const ok = this.write(msg);
     if (!ok) return { ok: false, error: 'İleti gönderilemedi' };
     this.busy = true;
     this.emitState();
-    return { ok: true };
+    return { ok: true, uuid };
   }
 
   answerPerm(requestId, answer) {
@@ -349,6 +353,16 @@ class Chat {
     try {
       const r = await this.request({ subtype: 'get_context_usage' }, 15000);
       return { ok: true, percentage: r.percentage, total: r.totalTokens, max: r.maxTokens };
+    } catch (e) { return { ok: false, error: e.message }; }
+  }
+
+  // Bir iletiden sonraki dosya değişikliklerini geri alır (dry: yalnız mümkün mü diye bakar).
+  async rewind(uuid, dry) {
+    if (!this.proc) return { ok: false, error: 'Claude çalışmıyor; geri almak için oturumun açık olması gerekir.' };
+    try {
+      const r = await this.request({ subtype: 'rewind_files', user_message_id: uuid, dry_run: !!dry }, 30000);
+      if (r.error || r.canRewind === false) return { ok: false, error: r.error || 'Bu tur geri alınamıyor.' };
+      return { ok: true, files: Array.isArray(r.filesChanged) ? r.filesChanged.length : null };
     } catch (e) { return { ok: false, error: e.message }; }
   }
 

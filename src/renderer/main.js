@@ -1,7 +1,8 @@
 'use strict';
 /* global A, $, el, btn, T, toast, baseName, sessName, fillIcons, translateDom, closeMenu, ikili,
    createSession, activate, syncComposer, renderSide, renderAccounts, renderCtx, closeDetail, settingsMenu,
-   refreshAuth, refreshUsage, openPicker, startNewSession, wireDialogs, closeTopDialog, closeLogin, login, sessionMenu */
+   refreshAuth, refreshUsage, openPicker, startNewSession, wireDialogs, closeTopDialog, closeLogin, login, sessionMenu,
+   toggleTerminal, wireTerminalEvents */
 // Başlangıç: sunucu olaylarını bağlar, kısayolları ve bildirimleri kurar.
 
 function syncAll() {
@@ -13,6 +14,7 @@ function syncAll() {
   else name.textContent = 'Claude Duo';
   $('#titleName').title = s ? s.cwd : '';
   $('#titleMore').hidden = !s;
+  $('#termBtn').hidden = !s;
   const waiting = [...A.sess.values()].filter((x) => x.unread || x.st.perms.length).length;
   document.title = (waiting ? `(${waiting}) ` : '') + 'Claude Duo';
   for (const x of A.sess.values()) { x.pane.style.setProperty('--acc', A.accounts[x.account].color); syncComposer(x); }
@@ -44,6 +46,11 @@ function notify(s, title, body) {
     const n = new Notification(title, { body, icon: '/icon.png', tag: 'duo-' + s.sid });
     n.onclick = () => { window.focus(); activate(s.sid); n.close(); };
   } catch { /* bildirim gösterilemedi */ }
+}
+// Oturuma bağlı olmayan bildirim (kullanım eşiği gibi).
+function notifyRaw(title, body, tag) {
+  if (!A.settings.notify || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  try { const n = new Notification(title, { body, icon: '/icon.png', tag }); n.onclick = () => { window.focus(); n.close(); }; } catch { /* gösterilemedi */ }
 }
 async function requestNotify(on) {
   if (on) {
@@ -161,6 +168,14 @@ async function main() {
   $('#newBtn').addEventListener('click', () => startNewSession());
   $('#newBtnTop').addEventListener('click', () => startNewSession());
   $('#settingsBtn').addEventListener('click', (ev) => settingsMenu(ev.currentTarget));
+  wireTerminalEvents();
+  $('#termBtn').addEventListener('click', () => { const s = A.sess.get(A.activeSid); if (s) toggleTerminal(s); });
+  const search = $('#sessSearch');
+  search.addEventListener('input', () => { A.query = search.value; renderSide(); });
+  search.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') { ev.stopPropagation(); search.value = ''; A.query = ''; renderSide(); const s = A.sess.get(A.activeSid); if (s) s.ta.focus(); }
+    if (ev.key === 'Enter') { const s = A.sess.get((A.order || [])[0]); if (s) { search.value = ''; A.query = ''; activate(s.sid); } }
+  });
   $('#titleMore').addEventListener('click', (ev) => { const s = A.sess.get(A.activeSid); if (s) sessionMenu(s, ev.currentTarget); });
   $('#sideToggle').addEventListener('click', () => setSide(false));
   $('#sideShow').addEventListener('click', () => setSide(true));
@@ -176,6 +191,8 @@ async function main() {
   window.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape' && !$('#menu').hidden) { closeMenu(); ev.preventDefault(); ev.stopPropagation(); return; }
     if (ev.key === 'Escape' && $('#ask').hidden && closeTopDialog()) { ev.preventDefault(); ev.stopPropagation(); return; }
+    if (ev.ctrlKey && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === 'k') { ev.preventDefault(); ev.stopPropagation(); if (document.body.classList.contains('no-side')) setSide(true); search.focus(); search.select(); return; }
+    if (ev.ctrlKey && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === 'j') { ev.preventDefault(); ev.stopPropagation(); const s = A.sess.get(A.activeSid); if (s) toggleTerminal(s); return; }
     if (ev.ctrlKey && !ev.shiftKey && !ev.altKey && /^[1-9]$/.test(ev.key) && $('#login').hidden) {
       const s = A.sess.get((A.order || [])[Number(ev.key) - 1]);
       ev.preventDefault(); ev.stopPropagation();
