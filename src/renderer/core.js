@@ -28,7 +28,7 @@ const btn = (cls, text, onClick, title) => {
   return b;
 };
 // Oturumun görünen adı: verilmiş ad ya da klasör adı.
-const sessName = (s) => s.title || baseName(s.cwd);
+const sessName = (s) => s.title || s.autoTitle || baseName(s.cwd);
 const baseName = (p) => (p || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p;
 
 // ---------- dil ----------

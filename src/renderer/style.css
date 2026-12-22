@@ -322,3 +322,7 @@ button.crow:hover { background: var(--hover); }
 .sechead.open svg { transform: none; }
 .sechead small { margin-left: auto; font-weight: 400; color: var(--muted); font-size: 13px; }
 .sechead + .crow { margin-top: 6px; }
+
+/* çalışan alt ajan göstergesi */
+.runchip { display: inline-block; margin: 0 0 8px 2px; padding: 3px 10px; border-radius: 7px; background: #1f2d3f; color: #8fbdf0; font-size: 13px; }
+.runchip:hover { background: #26384f; }

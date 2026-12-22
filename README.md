@@ -46,6 +46,7 @@ Elle kurmak istersen: `npm install`, sonra `npm run kisayol`. Klasörü taşırs
 
 - **Oturumlar (sol):** her oturum bir hesap + bir klasördür; hesap başına istediğin kadar oturum açılır.
   Kapatıp açınca geri gelirler. `Ctrl+1…9` ile geçilir. Satırdaki `⋯` menüsü: yeni sohbet, sohbetler, klasörü değiştir, kapat.
+- **Otomatik ad:** oturum, sohbetin ilk iletisine göre adlandırılır; elle ad verirsen o geçerli olur.
 - **Ad ve sabitleme:** `⋯` menüsünden oturuma ad verilir ya da oturum en üstteki **Sabitlenmiş** bölümüne alınır.
   Aynı menüden sohbet Markdown dosyası olarak dışa aktarılır.
 - **Eski sohbetler:** `⋯` › **Sohbetler**, Claude Code'un o klasör için tuttuğu sohbetleri listeler; birine
@@ -60,6 +61,8 @@ Elle kurmak istersen: `npm install`, sonra `npm run kisayol`. Klasörü taşırs
 - **Sohbet (orta):** yanıtlar akarak gelir. Art arda gelen araç çağrıları tek satırda toplanır
   ("2 dosya düzenlendi, 3 komut çalıştı"), tıklayınca açılır. İzin soruları "İzin ver / Hep izin ver / Reddet"
   kartı, Claude'un soruları seçenekli kart olarak görünür.
+  Tur bitince o turda değişen dosyalar satır sayılarıyla özetlenir (tıklayınca farkı açılır); yanıtların üzerine
+  gelince **Kopyala** düğmesi çıkar; çalışan alt ajanlar kutunun üstünde gösterilir.
 - **Yazı kutusu:** `/` yazınca Claude Code'un komutları, `@` yazınca klasördeki dosyalar önerilir.
   Model, efor ve izin kipi kutunun altından seçilir.
 - **Görsel gönderme:** kutuya `Ctrl+V` ile yapıştır, sürükle-bırak ya da `+` düğmesi. Görsel geçici klasöre

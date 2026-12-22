@@ -324,7 +324,12 @@ async function api(p, body) {
       const text = typeof body.text === 'string' ? body.text : '';
       const files = (Array.isArray(body.files) ? body.files : []).filter(inTmp).map((f) => path.resolve(f));
       const res = chat.send(text, files);
-      if (res.ok) logHist(sid, { type: 'ikili_user', text, files });
+      if (res.ok) {
+        logHist(sid, { type: 'ikili_user', text, files });
+        // Sohbetin ilk iletisi oturumun otomatik adı olur (elle ad verilmediyse).
+        const meta = findSession(sid);
+        if (meta && !meta.autoTitle && text.trim()) { meta.autoTitle = text.trim().split('\n')[0].slice(0, 48); saveStore(); res.autoTitle = meta.autoTitle; }
+      }
       return res;
     }
     case '/api/perm': {
@@ -370,6 +375,7 @@ async function api(p, body) {
       dropChat(sid);
       clearHist(sid);
       meta.claudeId = null;
+      meta.autoTitle = null;
       saveStore();
       return { ok: true, session: meta };
     }
@@ -419,8 +425,10 @@ async function api(p, body) {
       dropChat(sid);
       clearHist(sid);
       try { fs.mkdirSync(HIST_DIR, { recursive: true }); fs.writeFileSync(histFile(sid), entries.map((e) => JSON.stringify(e)).join('\n') + (entries.length ? '\n' : '')); } catch { /* geç */ }
-      meta.claudeId = String(body.id); saveStore();
-      return { ok: true };
+      meta.claudeId = String(body.id);
+      meta.autoTitle = String((entries.find((e) => e.type === 'ikili_user' && e.text) || {}).text || '').split('\n')[0].slice(0, 48) || null;
+      saveStore();
+      return { ok: true, autoTitle: meta.autoTitle };
     }
     case '/api/pick': return pickFolderNative(typeof body.title === 'string' ? body.title.slice(0, 120) : '', typeof body.current === 'string' ? body.current : '');
     case '/api/forget': { store.recents = store.recents.filter((d) => d !== body.dir); saveStore(); return store.recents.filter(isDir); }

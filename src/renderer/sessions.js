@@ -1,6 +1,6 @@
 'use strict';
 /* global A, $, el, btn, T, toast, baseName, sessName, fillIcons, ikili, createChatView, fmtReset, usagePeak,
-   wireComposer, wireDrop, syncComposer, syncAll, renderSide, renderCtx, closeDetail, openLogin, refreshUsage, notify */
+   wireComposer, wireDrop, syncComposer, syncAll, renderSide, renderCtx, closeDetail, openLogin, refreshUsage, notify, openDiff, openTask */
 // Oturum yaşam döngüsü: oluşturma, etkinleştirme, sıfırlama, eski sohbete dönme, sınır dolunca geçiş.
 
 function createSession(meta) {
@@ -10,7 +10,7 @@ function createSession(meta) {
   fillIcons(pane);
   $('#panes').appendChild(pane);
   const s = {
-    sid, account, cwd: meta.cwd, title: meta.title || null, pinned: !!meta.pinned, pane, loaded: false, opened: false, proj: {}, mcp: [],
+    sid, account, cwd: meta.cwd, title: meta.title || null, autoTitle: meta.autoTitle || null, pinned: !!meta.pinned, pane, loaded: false, opened: false, proj: {}, mcp: [],
     st: { running: false, busy: false, model: null, mode: 'default', models: [], rc: { state: 'off', url: '', detail: '' }, perms: [], effort: meta.effort || null, choice: meta.model || null },
     atts: [], unread: false, rcBusy: false, git: {}, files: [], tasks: new Map(), ctxUse: null, commands: null, limitShown: false, lastText: '',
     ta: $('.composer textarea', pane), sendBtn: $('.send', pane), composer: $('.composer', pane), attsBox: $('.atts', pane),
@@ -22,8 +22,9 @@ function createSession(meta) {
     emptyText: () => `${A.accounts[account].label} · ${s.cwd}`,
     onInit: () => refreshProject(s),
     onFile: (file) => { s.files = [file, ...s.files.filter((f) => f !== file)].slice(0, 40); if (sid === A.activeSid) renderCtx(); },
-    onTask: (id, title) => { if (!s.tasks.has(id)) s.tasks.set(id, { id, title, status: 'run', events: [] }); if (sid === A.activeSid) renderCtx(); },
-    onTaskDone: (id, bad) => { const t = s.tasks.get(id); if (t) { t.status = bad ? 'bad' : 'ok'; if (sid === A.activeSid) renderCtx(); } },
+    onTask: (id, title) => { if (!s.tasks.has(id)) s.tasks.set(id, { id, title, status: 'run', events: [] }); syncRunChip(s); if (sid === A.activeSid) renderCtx(); },
+    onTaskDone: (id, bad) => { const t = s.tasks.get(id); if (t) { t.status = bad ? 'bad' : 'ok'; syncRunChip(s); if (sid === A.activeSid) renderCtx(); } },
+    openFile: (file) => openDiff(file),
     onSub: (id, m) => {
       const t = s.tasks.get(id);
       if (!t) return;
@@ -32,6 +33,7 @@ function createSession(meta) {
     },
     onTurnEnd: (replay) => {
       for (const t of s.tasks.values()) if (t.status === 'run') t.status = 'ok';
+      syncRunChip(s);
       if (replay) return;
       refreshGit(s); refreshContext(s); refreshUsage(account);
       if (!s.limitShown) notify(s, T('Claude işi bitirdi'), sessName(s) + ' · ' + A.accounts[account].label);
@@ -70,6 +72,7 @@ async function closeSession(s) {
 function clearSessionView(s) {
   s.st = { ...s.st, running: false, busy: false, rc: { state: 'off', url: '', detail: '' }, perms: [] };
   s.files = []; s.tasks.clear(); s.ctxUse = null; s.limitShown = false;
+  syncRunChip(s);
   s.view.clear();
   s.opened = false;
   if (s.sid === A.activeSid) closeDetail(true);
@@ -80,6 +83,7 @@ async function resetSession(s, cwd) {
   const res = await ikili.reset(s.sid, cwd);
   if (!res.ok) { toast(res.error); return; }
   s.cwd = res.session.cwd;
+  s.autoTitle = null;
   if (cwd) s.git = {};
   clearSessionView(s);
   A.recents = await ikili.recents();
@@ -92,10 +96,20 @@ async function resetSession(s, cwd) {
 async function resumeConversation(s, id) {
   const res = await ikili.resume(s.sid, id);
   if (!res.ok) { toast(res.error || T('Sohbet açılamadı')); return; }
+  s.autoTitle = res.autoTitle || null;
   clearSessionView(s);
   s.view.loadHistory(await ikili.history(s.sid));
   syncAll();
   ensureOpen(s);
+}
+
+// Çalışan alt ajan sayısını yazı kutusunun üstünde gösterir; tıklayınca ilkinin yazışması açılır.
+function syncRunChip(s) {
+  const chip = $('.runchip', s.pane);
+  const running = [...s.tasks.values()].filter((t) => t.status === 'run');
+  chip.hidden = !running.length;
+  chip.textContent = running.length ? T('{0} alt ajan çalışıyor', running.length) : '';
+  chip.onclick = () => { if (running[0]) openTask(running[0].id); };
 }
 
 // CLI'ı arka planda hazırla (model listesi, izin kipi, komutlar için).

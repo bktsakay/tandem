@@ -111,3 +111,15 @@ details.think summary { cursor: pointer; user-select: none; }
 
 .tdelta, .tgdelta { flex: none; font: 12px var(--mono); display: inline-flex; gap: 6px; }
 .tdelta .da, .tgdelta .da { color: var(--ok); } .tdelta .dd, .tgdelta .dd { color: var(--danger); }
+
+/* yanıtı kopyalama düğmesi */
+.msg.asst { position: relative; }
+.copymsg { align-self: flex-start; margin-top: 4px; padding: 2px 8px; border-radius: 6px; font-size: 12px; color: var(--faint); opacity: 0; transition: opacity .12s; user-select: none; }
+.msg.asst:hover .copymsg, .copymsg:focus-visible { opacity: 1; }
+.copymsg:hover { background: var(--hover); color: var(--text); }
+/* tur sonu dosya özeti */
+.turncard { border: 1px solid var(--line-2); border-radius: 12px; padding: 6px; }
+.tchead { display: flex; align-items: center; gap: 10px; padding: 6px 10px 8px; font-size: 13.5px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.tcrow { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 10px; border-radius: 7px; text-align: left; font-size: 13.5px; }
+.tcrow:hover { background: var(--hover); }
+.tcname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12.5px; }

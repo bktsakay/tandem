@@ -1,5 +1,5 @@
 'use strict';
-/* global A, $, el, btn, T, toast, icon, baseName, openMenu, ikili, ensureOpen, renderSide */
+/* global A, $, el, btn, T, toast, icon, baseName, openMenu, ikili, ensureOpen, syncAll */
 // Yazı kutusu: gönderme, ekler, "/" komut ve "@" dosya önerileri, alt satırdaki model/efor/izin menüleri.
 
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp)$/i;
@@ -172,6 +172,7 @@ async function submit(s) {
     // iletinin içine gömülür, diğer dosyalar yol olarak eklenir.
     const res = await ikili.send(s.sid, text, files);
     if (!res.ok) { toast(res.error || T('Gönderilemedi')); return; }
+    if (res.autoTitle) s.autoTitle = res.autoTitle;
     s.view.addUser(text, files);
     s.view.setTyping(true, T('Claude çalışıyor…'));
     s.st.busy = true; s.opened = true; s.limitShown = false; s.lastText = text;
@@ -182,8 +183,7 @@ async function submit(s) {
     autoGrow(s.ta);
   } finally {
     sending = false;
-    syncComposer(s);
-    renderSide();
+    syncAll();
   }
 }
 

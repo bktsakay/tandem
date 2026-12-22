@@ -101,6 +101,7 @@
     let live = null;          // akan metin: { node, text, raf }
     let empty = null;
     let group = null;         // art arda gelen araçların toplandığı kutu
+    let turnEdits = new Map(); // bu turda düzenlenen dosyalar: yol -> { add, del }
 
     const nearBottom = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 140;
     const scrollDown = (force) => { if (force || nearBottom()) scroller.scrollTop = scroller.scrollHeight; };
@@ -122,6 +123,7 @@
     showEmpty();
 
     function addUser(text, files, images) {
+      turnEdits = new Map();
       const row = el('div', 'msg user');
       const bubble = el('div', 'bubble');
       const imgs = (files || []).filter((f) => /\.png$/i.test(f));
@@ -139,11 +141,18 @@
       scrollDown(true);
     }
 
+    // Yanıtın üzerine gelince görünen kopyalama düğmesi (ham Markdown kopyalanır).
+    function attachCopy(row, text) {
+      const b = btn('copymsg', T('Kopyala'), () => navigator.clipboard.writeText(text).then(() => { b.textContent = T('Kopyalandı'); setTimeout(() => { b.textContent = T('Kopyala'); }, 1400); }));
+      row.append(b);
+    }
+
     function addText(text, isError, authFailed) {
       const row = el('div', 'msg asst' + (isError ? ' err' : ''));
       const md = el('div', 'md');
       md.append(renderMd(text));
       row.append(md);
+      if (!isError) attachCopy(row, text);
       if (authFailed && hooks.login) {
         const b = btn('primary', T('Giriş yap'), () => hooks.login());
         b.style.marginTop = '10px';
@@ -157,7 +166,7 @@
       cancelAnimationFrame(live.raf);
       const text = finalText != null ? finalText : live.text;
       live.node.textContent = '';
-      if (text.trim()) { live.node.append(renderMd(text)); live.node.parentNode.classList.remove('streaming'); }
+      if (text.trim()) { live.node.append(renderMd(text)); live.node.parentNode.classList.remove('streaming'); attachCopy(live.node.parentNode, text); }
       else live.node.parentNode.remove();
       live = null;
       return true;
@@ -224,6 +233,7 @@
       const stick = nearBottom();
       group.body.append(card);
       const item = { id, name, file, st, body, card, group, delta };
+      if (file && delta) { const cur = turnEdits.get(file) || { add: 0, del: 0 }; turnEdits.set(file, { add: cur.add + delta.add, del: cur.del + delta.del }); }
       group.items.push(item);
       tools.set(id, item);
       groupSummary(group);
@@ -315,11 +325,32 @@
       if (m.type === 'result') {
         endLive();
         settleTools();
+        turnCard();
         if (hooks.onTurnEnd) hooks.onTurnEnd(!!replay);
         if (m.subtype && m.subtype !== 'success' && m.is_error) addText(m.result || T('Tur bir hatayla bitti ({0}).', m.subtype), true);
         if (m.duration_ms > 1500) add(el('div', 'turnmeta', (m.duration_ms / 1000).toFixed(m.duration_ms < 10000 ? 1 : 0).replace('.', ',') + ' ' + T('sn')));
         if (!replay) setTyping(false);
       }
+    }
+
+    // Tur bitince o turda değişen dosyaların özeti; dosyaya tıklayınca farkı açılır.
+    function turnCard() {
+      const files = [...turnEdits];
+      turnEdits = new Map();
+      if (!files.length) return;
+      const tot = files.reduce((a, [, d]) => ({ add: a.add + d.add, del: a.del + d.del }), { add: 0, del: 0 });
+      const card = el('div', 'turncard');
+      const head = el('div', 'tchead');
+      head.append(el('span', '', T('{0} dosya değişti', files.length)), deltaNode(tot));
+      card.append(head);
+      for (const [file, d] of files.slice(0, 12)) {
+        const row = btn('tcrow', null, () => { if (hooks.openFile) hooks.openFile(file); });
+        row.title = file;
+        row.append(el('span', 'tcname', file.split(/[\\/]/).pop()), deltaNode(d));
+        card.append(row);
+      }
+      if (files.length > 12) card.append(el('div', 'tnote', T('ve {0} dosya daha', files.length - 12)));
+      add(card);
     }
 
     function setTyping(on, label) {
@@ -417,7 +448,7 @@
 
     function clear() {
       endLive();
-      tools.clear(); perms.clear(); group = null;
+      tools.clear(); perms.clear(); group = null; turnEdits = new Map();
       inner.textContent = '';
       inner.append(typing);
       typing.hidden = true;
