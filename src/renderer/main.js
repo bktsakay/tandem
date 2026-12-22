@@ -82,6 +82,16 @@ function setCtx(show) {
   $('#ctxShow').hidden = show;
 }
 
+// Pencere kabuğuna tepsi kipini ve menü yazılarını bildirir (arayüz diline göre).
+function syncTray() {
+  const host = window.chrome && window.chrome.webview;
+  if (!host) return;
+  const clean = (t) => t.replace(/\|/g, ' ');
+  host.postMessage(A.settings.closeToTray
+    ? ['tray:on', clean(T('Tandem\'i aç')), clean(T('Çıkış')), clean(T('Tandem arka planda çalışmaya devam ediyor. Açmak için simgesine tıkla; kapatmak için sağ tıkla.'))].join('|')
+    : 'tray:off');
+}
+
 async function main() {
   const init = await ikili.init();
   A.accounts = init.accounts;
@@ -89,6 +99,7 @@ async function main() {
   A.homeDir = init.home;
   A.settings = init.settings || A.settings;
   A.openers = init.openers || [];
+  A.prompts = init.prompts || []; A.projects = init.projects || {};
   A.usage = { ...(init.usage || {}) }; // son okunan sınırlar: halkalar açılışta hemen görünür, arkada tazelenir
   A.current = A.accounts[A.settings.account] ? A.settings.account : Object.keys(A.accounts)[0];
   applyDuoSettings();
@@ -107,7 +118,8 @@ async function main() {
     $('#winClose').addEventListener('click', (ev) => {
       // Claude çalışırken kapatmadan önce sor (Ayarlar › Genel'den kapatılabilir).
       const busy = [...A.sess.values()].filter((s) => s.st.busy).length;
-      if (!busy || A.settings.confirmClose === false) { host.postMessage('close'); return; }
+      // Tepsi kipinde kapatmak yalnız gizler; Claude çalışmaya devam eder, sormaya gerek yok.
+      if (!busy || A.settings.confirmClose === false || A.settings.closeToTray) { host.postMessage('close'); return; }
       openMenu(ev.currentTarget, [
         { head: T('Claude {0} oturumda çalışıyor. Yine de kapatılsın mı?', busy) },
         { label: T('Evet, kapat'), danger: true, onClick: () => host.postMessage('close') },
@@ -121,6 +133,7 @@ async function main() {
       $('#winMax').setAttribute('aria-label', $('#winMax').title);
     });
     host.postMessage('state');
+    syncTray();
   }
 
   for (const meta of init.sessions) createSession(meta);
@@ -166,6 +179,9 @@ async function main() {
     if (code) s.view.note(T('Claude beklenmedik biçimde kapandı (kod {0}).', code) + (stderr ? ' ' + stderr.split('\n').pop() : '') + ' ' + T('Yeni iletide yeniden başlar.'), true);
   });
   ikili.on('note', ({ id, text }) => { const s = A.sess.get(id); if (s) s.view.note(text); });
+  // Boşta kaldığı için süreci kapatılan oturum: bir sonraki açılışta ya da iletide kaldığı yerden sürer.
+  ikili.on('idle-stop', ({ id }) => { const s = A.sess.get(id); if (s) { s.opened = false; s.st = { ...s.st, running: false, busy: false }; syncComposer(s); } });
+  ikili.on('raise', () => { const h = window.chrome && window.chrome.webview; if (h) h.postMessage('show'); else window.focus(); });
   ikili.on('reset-account', ({ account }) => { for (const s of A.sess.values()) if (s.account === account) s.opened = false; });
   ikili.on('auth-out', ({ d }) => { if (login.term) login.term.write(d); });
   ikili.on('auth-exit', ({ account, code }) => {

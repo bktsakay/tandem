@@ -132,6 +132,23 @@ function wireComposer(s) {
   });
   const pick = $('.filepick', pane);
   $('.plus', pane).addEventListener('click', () => pick.click());
+  // Kayıtlı istemler: sık yazılan iletiler bir adla saklanır, buradan yazı kutusuna eklenir.
+  $('.savedbtn', pane).addEventListener('click', (ev) => {
+    const save = async (list) => { const r = await ikili.savePrompts(list); if (r.ok) A.prompts = r.prompts; else toast(r.error || T('Kaydedilemedi')); };
+    const insert = (p) => { ta.value = (ta.value.trim() ? ta.value.replace(/\s+$/, '') + '\n\n' : '') + p.text; ta.dispatchEvent(new Event('input')); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); };
+    openMenu(ev.currentTarget, [
+      { head: A.prompts.length ? T('Kayıtlı istemler') : T('Henüz kayıtlı istem yok') },
+      ...A.prompts.map((p) => ({ label: p.name, sub: p.text.replace(/\s+/g, ' ').slice(0, 70), onClick: () => insert(p) })),
+      'hr',
+      { label: T('Yazdığımı kaydet…'), disabled: !ta.value.trim(), onClick: async () => {
+        const name = await askText(T('İstemin adı'), ta.value.trim().split('\n')[0].slice(0, 40));
+        if (!name) return;
+        await save([...A.prompts.filter((p) => p.name !== name), { name, text: ta.value.trim() }]);
+        toast(T('İstem kaydedildi.'));
+      } },
+      A.prompts.length ? { label: T('İstem sil'), submenu: () => A.prompts.map((p) => ({ label: p.name, danger: true, onClick: () => save(A.prompts.filter((x) => x !== p)) })) } : null,
+    ], { up: true });
+  });
   pick.addEventListener('change', async () => { for (const f of [...pick.files]) await addFile(s, f); pick.value = ''; ta.focus(); });
   // Alt satır: klasör, ortam ve dal düğmeleri birer menü açar.
   $('.f-folder', pane).addEventListener('click', (ev) => {

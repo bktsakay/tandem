@@ -35,7 +35,40 @@ module.exports = function createExtraApi(ctx) {
       return { ok: true, foreign: ago < 90000 && mtime - own > 5000, ago: Math.round(ago / 1000) };
     }
     if (p === '/api/update/check') return checkUpdate();
+    if (p === '/api/usage/history') return { ok: true, points: ctx.usageHistory(q.get('account') || '') };
+    if (p === '/api/pr') return prStatus(q.get('sid'));
     return undefined;
+  }
+
+  // ---------- dal için açık PR (GitHub CLI kuruluysa) ----------
+  // `gh` yoksa ya da girişli değilse yalnız "PR aç" bağlantısı için gereken bilgi döner.
+  async function prStatus(sid) {
+    const s = forSession(sid);
+    if (!s) return { ok: false };
+    const info = await project.gitInfo(s.meta.cwd);
+    if (!info.branch || !info.remote) return { ok: true, pr: null, compare: null };
+    const compare = `${info.remote}/compare/${encodeURIComponent(info.branch)}?expand=1`;
+    const test = process.env.CLAUDE_IKILI_GH_CMD ? JSON.parse(process.env.CLAUDE_IKILI_GH_CMD) : null;
+    const r = await run(test ? test[0] : 'gh', [...(test ? test.slice(1) : []), 'pr', 'view', '--json', 'number,title,state,url,isDraft,statusCheckRollup'], s.meta.cwd, 15000);
+    if (!r.ok) return { ok: true, pr: null, compare, gh: !/ENOENT|not recognized|bulunamad/i.test(r.error) };
+    try {
+      const j = JSON.parse(r.out);
+      const checks = Array.isArray(j.statusCheckRollup) ? j.statusCheckRollup : [];
+      const bad = checks.filter((c) => /FAIL|ERROR|CANCELLED|TIMED_OUT/i.test(String(c.conclusion || c.state || ''))).length;
+      const pending = checks.filter((c) => !c.conclusion && /PENDING|QUEUED|IN_PROGRESS|EXPECTED/i.test(String(c.status || c.state || ''))).length;
+      return { ok: true, compare, gh: true, pr: { number: j.number, title: String(j.title || '').slice(0, 120), state: String(j.state || ''), draft: !!j.isDraft, url: String(j.url || ''), checks: checks.length, bad, pending } };
+    } catch { return { ok: true, pr: null, compare, gh: true }; }
+  }
+
+  // Sohbet penceresi zaten açıksa öne getirilir (aynı profille açılmış uygulama penceresi aranır).
+  function focusChatWindow(profile) {
+    const script = "$p = Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'msedge|chrome' -and $_.CommandLine -notmatch '--type=' -and $_.CommandLine -like ('*' + $env:TANDEM_PROFILE + '*') } | Select-Object -First 1; "
+      + "if ($p) { $w = Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue; if ($w -and $w.MainWindowHandle -ne 0) { "
+      + "Add-Type -Namespace W -Name U -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport(\"user32.dll\")] public static extern bool ShowWindow(IntPtr h, int c); [DllImport(\"user32.dll\")] public static extern bool IsIconic(IntPtr h);'; "
+      + "if ([W.U]::IsIconic($w.MainWindowHandle)) { [void][W.U]::ShowWindow($w.MainWindowHandle, 9) }; [void][W.U]::SetForegroundWindow($w.MainWindowHandle); 'ok' } }";
+    return new Promise((resolve) => {
+      execFile('powershell.exe', ['-NoProfile', '-Command', script], { windowsHide: true, timeout: 8000, env: { ...process.env, TANDEM_PROFILE: profile } }, (err, out) => resolve(!err && String(out).trim() === 'ok'));
+    });
   }
 
   // ---------- güncelleme ----------
@@ -91,6 +124,8 @@ module.exports = function createExtraApi(ctx) {
       const id = String(body.account || '');
       if (!ctx.accounts()[id]) return { ok: false, error: 'Bilinmeyen hesap.' };
       const url = WEB_PAGES[body.page] || WEB_PAGES.home;
+      // Hesap "kendi tarayıcımda aç" olarak ayarlıysa sohbet varsayılan tarayıcıda (kendi girişinle) açılır.
+      if (body.page === 'chat' && ctx.accounts()[id].chatInDefault && !process.env.CLAUDE_IKILI_BROWSER_CMD) { ctx.openWithShell(url); return { ok: true, own: true }; }
       // Sınama için: CLAUDE_IKILI_BROWSER_CMD verilirse tarayıcı yerine o komut çalışır.
       const test = process.env.CLAUDE_IKILI_BROWSER_CMD ? JSON.parse(process.env.CLAUDE_IKILI_BROWSER_CMD) : null;
       const browser = test ? test[0] : findBrowser();
@@ -101,10 +136,40 @@ module.exports = function createExtraApi(ctx) {
         // Bu profil yalnız claude.ai içindir: tarayıcı Windows hesabıyla kendiliğinden oturum açmasın, eşitlemesin.
         '--disable-sync', '--disable-features=msImplicitSignin,msEdgeSyncConfirmation'];
       // Sohbet: claude.ai'ın kendisi, adres çubuğu olmayan ayrı bir uygulama penceresinde (Code penceresinden bağımsız).
+      if (body.page === 'chat' && !test && await focusChatWindow(profile)) return { ok: true, focused: true };
       const args = body.page === 'chat' ? [...common, `--app=${url}`, '--window-size=1180,880'] : [...common, '--new-window', url];
       spawn(browser, [...(test ? test.slice(1) : []), ...args], { detached: true, stdio: 'ignore' }).unref();
       return { ok: true };
     }
+    if (p === '/api/account/chat-browser') { // sohbet bu hesap için kendi tarayıcıda mı açılsın
+      const acc = ctx.store().accounts.find((a) => a.id === body.id);
+      if (!acc) return { ok: false, error: 'Bilinmeyen hesap.' };
+      acc.chatInDefault = !!body.own;
+      const accounts = ctx.rebuildAccounts();
+      ctx.save();
+      return { ok: true, accounts };
+    }
+    if (p === '/api/prompts') { // kayıtlı istemler (yazı kutusundaki yer imi düğmesi)
+      const list = (Array.isArray(body.prompts) ? body.prompts : []).filter((x) => x && typeof x.name === 'string' && typeof x.text === 'string')
+        .map((x) => ({ name: x.name.trim().slice(0, 60), text: x.text.slice(0, 20000) })).filter((x) => x.name && x.text.trim()).slice(0, 100);
+      ctx.store().prompts = list; ctx.save();
+      return { ok: true, prompts: list };
+    }
+    if (p === '/api/project/defaults') { // klasör varsayılanları: oturumun şu anki model, efor ve izin kipi; clear ile silinir
+      const s = forSession(body.sid);
+      if (!s) return { ok: false, error: 'Oturum bulunamadı.' };
+      const key = (s.meta.worktree ? s.meta.worktree.root : s.meta.cwd).toLowerCase();
+      const projects = ctx.store().projects;
+      if (body.clear) delete projects[key];
+      else {
+        const chat = ctx.chats.get(s.meta.sid);
+        const mode = chat && ['default', 'acceptEdits', 'plan'].includes(chat.mode) ? chat.mode : null;
+        projects[key] = { model: s.meta.model || null, effort: s.meta.effort || null, mode };
+      }
+      ctx.save();
+      return { ok: true, projects };
+    }
+    if (p === '/api/idle/reap') return { ok: true, stopped: ctx.reapIdle(Number(body.now) || Date.now()) }; // sınama için
     if (p === '/api/git/revert') { // dosya görünümündeki "Dosyayı geri al"
       const s = forSession(body.sid);
       if (!s) return { ok: false, error: 'Oturum bulunamadı.' };

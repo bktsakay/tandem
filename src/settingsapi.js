@@ -5,6 +5,7 @@
 const cc = require('./ccsettings');
 const project = require('./project');
 const { readDesktopIndex } = require('./desktopindex');
+const { searchConversations } = require('./convsearch');
 
 module.exports = function createSettingsApi(ctx) {
   // ctx: { accounts(), findSession(sid), chats, dropChat(sid), openWithShell(target), runOnce(account, args, timeout, cwd) }
@@ -25,7 +26,7 @@ module.exports = function createSettingsApi(ctx) {
       if (!acc) return { ok: false, error: 'Bilinmeyen hesap.' };
       return { ok: true, cwd: s ? s.meta.cwd : null, scopes: cc.getRules(acc.configDir, s ? s.meta.cwd : null) };
     }
-    if (p === '/api/conv/all') { // hesabın bu bilgisayardaki tüm Claude Code sohbetleri
+    if (p === '/api/conv/all' || p === '/api/conv/search') { // hesabın bu bilgisayardaki tüm Claude Code sohbetleri; içlerinde arama
       const id = q.get('account') || '';
       const acc = account(id);
       if (!acc) return { ok: false, error: 'Bilinmeyen hesap.' };
@@ -45,6 +46,11 @@ module.exports = function createSettingsApi(ctx) {
         }
         return item;
       });
+      if (p === '/api/conv/search') {
+        // Yalnız bu hesabın sohbetlerinde aranır (başka hesaba ait ve sahibi belirsiz olanlar dışarıda kalır).
+        const mine = items.filter((c) => !all.known || c.own === 'yes' || c.own === 'cli');
+        return searchConversations(acc.configDir, mine, q.get('q') || '');
+      }
       return { ok: true, known: all.known, desktop: !!desk, items };
     }
     if (p === '/api/session-usage') {

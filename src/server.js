@@ -46,10 +46,10 @@ const DEFAULT_ACCOUNTS = [
 let ACCOUNTS = {};
 function buildAccounts() {
   ACCOUNTS = Object.fromEntries(store.accounts.map((a, i) => [a.id, {
-    label: a.label, configDir: a.configDir || null, shownDir: a.configDir || path.join(HOME, '.claude'), color: a.color || COLORS[i % COLORS.length],
+    label: a.label, configDir: a.configDir || null, shownDir: a.configDir || path.join(HOME, '.claude'), color: a.color || COLORS[i % COLORS.length], chatInDefault: !!a.chatInDefault,
   }]));
 }
-const publicAccounts = () => Object.fromEntries(Object.entries(ACCOUNTS).map(([id, a]) => [id, { label: a.label, configDir: a.shownDir, color: a.color, isDefault: !a.configDir }]));
+const publicAccounts = () => Object.fromEntries(Object.entries(ACCOUNTS).map(([id, a]) => [id, { label: a.label, configDir: a.shownDir, color: a.color, isDefault: !a.configDir, chatInDefault: !!a.chatInDefault }]));
 
 const TOKEN = crypto.randomBytes(24).toString('hex');
 let PORT = 0;
@@ -71,12 +71,16 @@ function loadStore() {
   store.sessions = (Array.isArray(raw.sessions) ? raw.sessions : []).filter((x) => x && ACCOUNTS[x.account] && typeof x.cwd === 'string' && /^[a-f0-9]{10}$/.test(x.sid));
   store.active = raw.active || null;
   store.recents = Array.isArray(raw.recents) ? raw.recents : [];
+  // Klasör varsayılanları (model, efor, izin kipi) ve kayıtlı istemler.
+  store.projects = raw.projects && typeof raw.projects === 'object' ? raw.projects : {};
+  store.prompts = (Array.isArray(raw.prompts) ? raw.prompts : []).filter((x) => x && typeof x.name === 'string' && typeof x.text === 'string').slice(0, 100);
   const rs = raw.settings || {};
   store.settings = {
     lang: rs.lang === 'en' ? 'en' : 'tr', notify: !!rs.notify, account: ACCOUNTS[rs.account] ? rs.account : null,
     sendKey: rs.sendKey === 'ctrlEnter' ? 'ctrlEnter' : 'enter', zoom: [90, 100, 110, 125].includes(rs.zoom) ? rs.zoom : 100, confirmClose: rs.confirmClose !== false,
     theme: ['dark', 'light', 'system'].includes(rs.theme) ? rs.theme : 'dark', chatWidth: ['narrow', 'normal', 'wide', 'full'].includes(rs.chatWidth) ? rs.chatWidth : 'normal',
     groupByProject: rs.groupByProject !== false, showCodeConvs: rs.showCodeConvs !== false, useDesktopIndex: rs.useDesktopIndex === true, checkUpdates: rs.checkUpdates !== false,
+    idleMinutes: [0, 5, 15, 30, 60].includes(rs.idleMinutes) ? rs.idleMinutes : 15, closeToTray: rs.closeToTray === true,
   };
 }
 function saveStore() {
@@ -126,8 +130,10 @@ function getChat(sid) {
   if (chat) return chat;
   const meta = findSession(sid);
   if (!meta) return null;
+  ownWrite.set(sid, Date.now());
   chat = new Chat({
     sid, account: ACCOUNTS[meta.account], cwd: meta.cwd, resumeId: meta.claudeId || null, effort: meta.effort || null, model: meta.model || null, fork: !!meta.fork,
+    startMode: meta.claudeId ? null : (meta.mode || null),
     on: (ev, data) => {
       ownWrite.set(sid, Date.now()); // sohbet kaydına en son ne zaman biz yazdık (başka yerde açık mı denetimi için)
       if (ev === 'msg') {
@@ -159,6 +165,23 @@ function dropChat(sid) {
   const c = chats.get(sid);
   if (c) { c.stop(); chats.delete(sid); }
 }
+// Boşta kalan oturumların Claude süreci kapatılır (bellek için). Oturum yeniden açıldığında ya da ileti gönderildiğinde
+// kaldığı sohbetten sürer. Etkin oturuma, çalışan, izin bekleyen ya da Remote Control'ü açık oturumlara dokunulmaz.
+function reapIdle(now = Date.now()) {
+  const min = store.settings.idleMinutes;
+  if (!min) return 0;
+  let n = 0;
+  for (const [sid, c] of [...chats]) {
+    if (!c.running || c.busy || c.perms.size || sid === store.active) continue;
+    if (c.rc && c.rc.state && c.rc.state !== 'off') continue;
+    if (now - (ownWrite.get(sid) || now) < min * 60000) continue;
+    dropChat(sid);
+    push({ t: 'idle-stop', id: sid });
+    n++;
+  }
+  return n;
+}
+setInterval(() => reapIdle(), 60000).unref();
 const settingsApi = createSettingsApi({
   accounts: () => ACCOUNTS, sessions: () => store.sessions, settings: () => store.settings, findSession, chats, dropChat: (sid) => dropChat(sid), openWithShell: (t) => openWithShell(t), runOnce,
 });
@@ -175,6 +198,9 @@ function newSession(body) {
   const meta = { sid: crypto.randomBytes(5).toString('hex'), account: body.account, cwd: path.resolve(body.cwd), claudeId: null, lastUsed: Date.now() };
   // Kendi çalışma ağacında açılan oturum: asıl depo ve dal hatırlanır (sol çubukta asıl projenin altında görünür).
   if (body.worktree && typeof body.worktree.root === 'string') meta.worktree = { root: path.resolve(body.worktree.root), branch: String(body.worktree.branch || '') };
+  // Klasörün kayıtlı varsayılanları (çalışma ağacındaysa asıl deponunkiler) yeni oturuma uygulanır.
+  const def = store.projects[(meta.worktree ? meta.worktree.root : meta.cwd).toLowerCase()];
+  if (def) { if (def.model) meta.model = def.model; if (def.effort) meta.effort = def.effort; if (def.mode) meta.mode = def.mode; }
   store.sessions.push(meta);
   store.active = meta.sid;
   pushRecent(meta.cwd);
@@ -192,7 +218,11 @@ async function authStatus(accountId) {
     return { loggedIn: !!j.loggedIn, method: j.authMethod || '', email: j.email || '', org: j.orgName || '', plan: j.subscriptionType || '' };
   } catch { return { loggedIn: false, error: r.error || 'Durum okunamadı' }; }
 }
-const extraApi = createExtraApi({ accounts: () => ACCOUNTS, findSession, chats, ownWrite, sessions: () => store.sessions, newSession: (b) => newSession(b), dataDir: DATA_DIR, root: ROOT });
+const extraApi = createExtraApi({
+  accounts: () => ACCOUNTS, findSession, chats, ownWrite, sessions: () => store.sessions, newSession: (b) => newSession(b), dataDir: DATA_DIR, root: ROOT,
+  store: () => store, save: () => saveStore(), rebuildAccounts: () => { buildAccounts(); return publicAccounts(); }, usageHistory: (id) => usage.history(id), openWithShell: (t) => openWithShell(t),
+  reapIdle: (now) => reapIdle(now),
+});
 // Hesap kullanımı: önbellekli ve hızlı okuma (src/usage.js).
 const usage = createUsage({
   accounts: () => ACCOUNTS,
@@ -407,6 +437,8 @@ async function api(p, body) {
       if (typeof body.showCodeConvs === 'boolean') store.settings.showCodeConvs = body.showCodeConvs;
       if (typeof body.useDesktopIndex === 'boolean') store.settings.useDesktopIndex = body.useDesktopIndex;
       if (typeof body.checkUpdates === 'boolean') store.settings.checkUpdates = body.checkUpdates;
+      if ([0, 5, 15, 30, 60].includes(body.idleMinutes)) store.settings.idleMinutes = body.idleMinutes;
+      if (typeof body.closeToTray === 'boolean') store.settings.closeToTray = body.closeToTray;
       if (['dark', 'light', 'system'].includes(body.theme)) store.settings.theme = body.theme;
       if (['narrow', 'normal', 'wide', 'full'].includes(body.chatWidth)) store.settings.chatWidth = body.chatWidth;
       saveStore();
@@ -525,6 +557,7 @@ async function handle(req, res) {
           accounts: publicAccounts(),
           settings: store.settings,
           usage: usage.cached(),
+          prompts: store.prompts, projects: store.projects,
           openers: openers().map((o) => ({ id: o.id, label: o.label })),
           sessions: store.sessions,
           active: store.active,
@@ -664,7 +697,9 @@ async function alreadyRunning() {
   try {
     const l = JSON.parse(fs.readFileSync(LOCK_FILE, 'utf8'));
     const r = await fetch(`http://127.0.0.1:${l.port}/api/ping`, { signal: AbortSignal.timeout(1200) });
-    return r.status === 204;
+    if (r.status !== 204) return false;
+    await fetch(`http://127.0.0.1:${l.port}/api/raise`, { signal: AbortSignal.timeout(1200) }).catch(() => {});
+    return true;
   } catch { return false; }
 }
 
@@ -676,6 +711,8 @@ async function main() {
 
   const server = http.createServer((req, res) => {
     if (req.url === '/api/ping' && req.headers.host === `127.0.0.1:${PORT}`) { res.writeHead(204); res.end(); return; }
+    // Kısayol yeniden açıldığında çalışan pencere öne gelsin (tepsiye küçülmüş olabilir). Yalnız yerel, tarayıcı dışı istekler.
+    if (req.url === '/api/raise' && req.headers.host === `127.0.0.1:${PORT}` && !req.headers.origin && !req.headers['sec-fetch-site']) { push({ t: 'raise' }); res.writeHead(204); res.end(); return; }
     handle(req, res).catch(() => { try { res.writeHead(500); res.end(); } catch { /* geç */ } });
   });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });

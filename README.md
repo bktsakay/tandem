@@ -107,6 +107,16 @@ Elle kurmak istersen: `npm install`, `npm run pencere`, sonra `npm run kisayol`.
 - **Bağlam dökümü:** sağ paneldeki "Bağlam" satırına tıklayınca bağlamın neyle dolduğu (sistem istemi, araçlar, bellek
   dosyaları, beceriler, iletiler) görünür.
 - **Tema ve genişlik:** koyu, açık ya da sistemle aynı tema; sohbet sütununun genişliği ayarlanabilir.
+- **Boşta kalan oturumlar:** kullanılmayan oturumun Claude süreci bir süre sonra kapatılır (varsayılan 15 dakika, Ayarlar › Genel);
+  oturumu açınca ya da ileti gönderince kaldığı yerden sürer. Etkin, çalışan ya da izin bekleyen oturuma dokunulmaz.
+- **Sohbetlerin içinde arama:** "Claude Code sohbetleri" penceresinde Enter, yalnız adlarda değil sohbetlerin içinde arar ve eşleşen
+  bölümü gösterir.
+- **Arka planda çalışma:** Ayarlar › Genel'den açılırsa pencereyi kapatmak Tandem'i sistem tepsisine küçültür; Claude çalışmaya,
+  bildirimler gelmeye devam eder. Kısayolu yeniden açmak pencereyi geri getirir; çıkış tepsi menüsünden yapılır.
+- **Klasör varsayılanları:** klasör menüsünden bir oturumun model, efor ve izin kipi o klasörün varsayılanı yapılır.
+- **Kayıtlı istemler:** yazı kutusundaki yer imi düğmesi sık yazdığın iletileri saklar ve tek tıkla ekler.
+- **PR durumu:** GitHub CLI (`gh`) kuruluysa dalın açık PR'ı ve denetimleri sağ panelde görünür; değilse "PR aç" bağlantısı çıkar.
+- **Kullanım geçmişi:** kullanım penceresinde son 7 günün 5 saatlik ve haftalık doluluk grafiği (okundukça birikir).
 - **İleti kuyruğu:** Claude çalışırken yazdığın iletiler yazı kutusunun üstünde sıraya girer; düzenler, siler ya da beklemeden gönderirsin.
 - **Sınır sıfırlanınca:** sınır kartındaki düğmelerle sıfırlanma anında haber alırsın ya da son iletin kendiliğinden yeniden gönderilir
   (uygulamanın açık kalması gerekir).
@@ -119,7 +129,8 @@ Elle kurmak istersen: `npm install`, `npm run pencere`, sonra `npm run kisayol`.
 - **Uzun sohbetler:** geçmişin son bölümü gösterilir; "Daha eski iletileri göster" ile parça parça açılır.
 - **Claude sohbeti:** sol üstteki Sohbet / Kod geçişinde sohbet düğmesi, claude.ai sohbetini seçili hesaba özel ayrı bir
   pencerede açar (Kod penceresinden bağımsız). Açılan, claude.ai'ın kendisidir; giriş orada, hesap başına bir kez yapılır ve
-  her hesabın kendi tarayıcı profili vardır. Tandem bu pencerenin içeriğine dokunmaz.
+  her hesabın kendi tarayıcı profili vardır. Tandem bu pencerenin içeriğine dokunmaz. Pencere açıksa öne getirilir; hesap menüsündeki
+  "Sohbeti kendi tarayıcımda aç" ile sohbet o hesap için kendi tarayıcında (zaten girişliysen giriş sorulmadan) açılır.
 - **claude.ai penceresi:** hesap menüsündeki "claude.ai'da aç" kullanım, faturalandırma ve hesap ayarlarını o hesaba özel bir
   tarayıcı penceresinde açar.
 - **Güncelleme:** açılışta günde bir kez GitHub'daki depoya bakılır (Ayarlar › Genel'den kapatılır); git ile indirildiyse tek
@@ -232,6 +243,8 @@ Settings (⚙, top left) › General › Language. A short intro tour opens on f
   (model, effort, permission mode), permission rules, connectors (MCP).
 - **Command palette** (Ctrl+K), shortcut list (Ctrl+/), custom right-click menus, resizable panels, terminal pane
   (Ctrl+J), Remote Control toggle, Windows notifications.
+- **More:** idle sessions are put to sleep to free memory; full-text search inside earlier conversations; optional
+  system tray mode; per-folder defaults; saved prompts; PR status via the GitHub CLI; a 7-day usage chart.
 - **Updates:** checks the GitHub repository once a day (can be turned off); one-click update for git clones. No
   personal information is sent.
 

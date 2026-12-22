@@ -6,7 +6,38 @@
 const hist = { aid: null, items: [], query: '', known: false, all: false };
 const foldHist = (t) => String(t || '').replace(/[İIı]/g, 'i').toLowerCase();
 
+// Sohbetlerin içinde arama: sonuçlar eşleşen bölümle birlikte listelenir.
+async function searchInside(q) {
+  const aid = hist.aid;
+  hist.found = { q, loading: true, results: [] };
+  renderAllConversations();
+  const r = await ikili.convSearch(aid, q).catch(() => null);
+  if (hist.aid !== aid || !hist.found || hist.found.q !== q) return;
+  hist.found = { q, loading: false, results: (r && r.results) || [], partial: !!(r && r.partial), failed: !r || !r.ok };
+  renderAllConversations();
+}
+function renderFound() {
+  const list = $('#histList'); const f = hist.found;
+  list.textContent = '';
+  $('#histOthers').hidden = true;
+  if (f.loading) { $('#histCount').textContent = ''; list.append(el('div', 'none', T('Sohbetlerin içinde aranıyor…'))); return; }
+  $('#histCount').textContent = T('{0} sohbet', f.results.length);
+  if (f.failed) { list.append(el('div', 'none', T('Arama yapılamadı.'))); return; }
+  if (!f.results.length) list.append(el('div', 'none', T('"{0}" hiçbir sohbette geçmiyor.', f.q)));
+  for (const c of f.results) {
+    const row = btn('conv found', null, () => openOldConversation(c, hist.aid));
+    const when = Date.now() - c.mtime < 7 * 864e5 ? fmtAgo(c.mtime) : new Date(c.mtime).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
+    const main = el('span', 'ct');
+    main.append(el('b', '', c.title), el('small', '', (c.role === 'user' ? T('Sen') : 'Claude') + ': ' + c.snippet));
+    row.append(main, el('span', 'cw', baseName(c.cwd) + ' · ' + (c.hits > 1 ? T('{0} yerde', c.hits) + ' · ' : '') + when));
+    if (!c.exists && !c.openSid) { row.disabled = true; row.title = T('Bu sohbetin klasörü artık yok: {0}', c.cwd); }
+    list.append(row);
+  }
+  if (f.partial) list.append(el('div', 'none', T('Süre doldu; yalnız en yeni sohbetler arandı.')));
+}
+
 function renderAllConversations() {
+  if (hist.found) { renderFound(); return; }
   const list = $('#histList');
   list.textContent = '';
   const q = foldHist(hist.query).split(/\s+/).filter(Boolean);
@@ -57,7 +88,7 @@ async function openOldConversation(c, aid) {
 }
 
 async function loadAllConversations(aid) {
-  hist.aid = aid; hist.items = [];
+  hist.aid = aid; hist.items = []; hist.found = null;
   for (const b of $('#histAccounts').children) b.setAttribute('aria-checked', String(b.dataset.aid === aid));
   $('#histList').textContent = '';
   $('#histList').append(el('div', 'none', T('Yükleniyor…')));
@@ -82,8 +113,10 @@ function openAllConversations(aid) {
     const bar = el('div', 'histbar');
     const accounts = el('div', 'seg'); accounts.id = 'histAccounts';
     const input = el('input'); input.id = 'histSearch'; input.type = 'search'; input.spellcheck = false; input.autocomplete = 'off';
-    input.placeholder = T('Sohbetlerde ara…'); input.setAttribute('aria-label', T('Sohbetlerde ara'));
-    input.addEventListener('input', () => { hist.query = input.value; renderAllConversations(); });
+    input.placeholder = T('Adlarda ara… (Enter: sohbetlerin içinde ara)'); input.setAttribute('aria-label', T('Sohbetlerde ara'));
+    input.addEventListener('input', () => { hist.query = input.value; hist.found = null; renderAllConversations(); });
+    // Enter: yalnız adlarda değil, sohbetlerin içinde arar.
+    input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && input.value.trim().length >= 2) { ev.preventDefault(); searchInside(input.value.trim()); } });
     const count = el('span', 'histcount'); count.id = 'histCount';
     bar.append(accounts, input, count);
     const list = el('div', 'histlist'); list.id = 'histList';

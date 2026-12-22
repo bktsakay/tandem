@@ -55,6 +55,10 @@ public class DuoWindow : Form
     readonly string dataDir;
     readonly string origin;
     NotifyIcon tray;
+    bool trayMode;     // pencere kapatilinca sistem tepsisine kuculur (Ayarlar > Genel)
+    bool exiting;      // tepsi menusunden ya da sayfadan gercek cikis istendi
+    bool trayHintShown;
+    string trayOpen = "Tandem", trayQuit = "Exit", trayHint = "Tandem";
     Rectangle normal;                 // buyutulmemis haldeki konum ve boyut
     FormWindowState lastState = FormWindowState.Normal;
     bool restoring;
@@ -88,7 +92,13 @@ public class DuoWindow : Form
                 SetForegroundWindow(Handle);
             });
         };
-        FormClosing += delegate { SaveBounds(); if (tray != null) { tray.Visible = false; tray.Dispose(); } };
+        FormClosing += delegate (object o, FormClosingEventArgs e)
+        {
+            // Tepsi kipinde pencereyi kapatmak yalniz gizler; cikis tepsi menusunden yapilir.
+            if (trayMode && !exiting && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; HideToTray(); return; }
+            SaveBounds();
+            if (tray != null) { tray.Visible = false; tray.Dispose(); }
+        };
     }
 
     string BoundsFile { get { return Path.Combine(dataDir, "pencere.txt"); } }
@@ -179,16 +189,47 @@ public class DuoWindow : Form
         try { view.CoreWebView2.PostWebMessageAsString(WindowState == FormWindowState.Maximized ? "maximized" : "normal"); } catch { }
     }
 
+    void EnsureTray()
+    {
+        if (tray != null) return;
+        tray = new NotifyIcon();
+        tray.Icon = Icon ?? SystemIcons.Application;
+        tray.Text = "Tandem";
+        tray.BalloonTipClicked += delegate { Raise(); };
+        tray.MouseClick += delegate (object o, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Raise(); };
+        tray.Visible = true;
+    }
+
+    // Tepsi simgesinin sag tik menusu; yazilar sayfadan (arayuz diline gore) gelir.
+    void BuildTrayMenu()
+    {
+        EnsureTray();
+        ContextMenuStrip menu = new ContextMenuStrip();
+        menu.Items.Add(trayOpen, null, delegate { Raise(); });
+        menu.Items.Add(trayQuit, null, delegate { exiting = true; Close(); });
+        tray.ContextMenuStrip = menu;
+    }
+
+    void HideToTray()
+    {
+        BuildTrayMenu();
+        SaveBounds();
+        Hide();
+        if (!trayHintShown) { trayHintShown = true; tray.ShowBalloonTip(5000, "Tandem", trayHint, ToolTipIcon.None); }
+    }
+
+    // Pencereyi gosterir ve one getirir (tepsiden, bildirimden ya da kisayol yeniden acilinca).
+    void Raise()
+    {
+        if (!Visible) Show();
+        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        Activate();
+        try { SetForegroundWindow(Handle); } catch { }
+    }
+
     void ShowTip(string title, string body)
     {
-        if (tray == null)
-        {
-            tray = new NotifyIcon();
-            tray.Icon = Icon ?? SystemIcons.Application;
-            tray.Text = "Tandem";
-            tray.BalloonTipClicked += delegate { if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); };
-            tray.Visible = true;
-        }
+        EnsureTray();
         tray.ShowBalloonTip(6000, title ?? "Tandem", string.IsNullOrEmpty(body) ? " " : body, ToolTipIcon.None);
     }
 
@@ -207,8 +248,19 @@ public class DuoWindow : Form
                 string msg = a.TryGetWebMessageAsString();
                 if (msg == "min") WindowState = FormWindowState.Minimized;
                 else if (msg == "max") WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized;
-                else if (msg == "close") Close();
+                else if (msg == "close") { if (trayMode) HideToTray(); else Close(); }
+                else if (msg == "quit") { exiting = true; Close(); }
+                else if (msg == "show") Raise();
                 else if (msg == "state") SendState();
+                else if (msg != null && msg.StartsWith("tray:"))
+                {
+                    // "tray:on|<Ac>|<Cikis>|<ipucu>" ya da "tray:off"
+                    string[] parts = msg.Substring(5).Split('|');
+                    trayMode = parts[0] == "on";
+                    if (parts.Length > 3) { trayOpen = parts[1]; trayQuit = parts[2]; trayHint = parts[3]; }
+                    if (trayMode) BuildTrayMenu();
+                    else if (tray != null) tray.ContextMenuStrip = null;
+                }
             };
             // Sayfa disina giden baglantilar varsayilan tarayicida acilir.
             web.NewWindowRequested += delegate (object o, CoreWebView2NewWindowRequestedEventArgs a)

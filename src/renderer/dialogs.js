@@ -100,6 +100,10 @@ function renderUsage(aid, u, note) {
   if (u.seven_day_sonnet) body.append(meter(T('Haftalık — Sonnet'), u.seven_day_sonnet));
   if (u.extra && u.extra.enabled) body.append(meter(T('Ek kullanım (aylık)'), { utilization: u.extra.utilization }));
   if (note) body.append(el('div', 'usagenote', note));
+  // Kullanım geçmişi grafiği (son 7 gün) ayrı okunur ve hazır olunca eklenir.
+  const slot = el('div', 'usagechart');
+  body.append(slot);
+  ikili.usageHistory(aid).then((r) => { if (r && r.ok && slot.isConnected) slot.append(usageChart(r.points)); }).catch(() => {});
 }
 function closeUsage() { $('#usage').hidden = true; }
 

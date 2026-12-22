@@ -122,6 +122,7 @@ async function refreshCodeConvs(aid, force) {
 }
 // Klasör (proje grubu) menüsü: yeni oturum, klasörü listeden kaldırma.
 function projectMenu(anchor, key, cwd, sessions) {
+  const base = sessions.find((x) => x.sid === A.activeSid) || sessions[0] || null; // varsayılanların alınacağı oturum
   const hide = async () => {
     for (const s of sessions) await closeSession(s);
     lsAdd('duo.hiddenProjects', key.slice(2));
@@ -131,6 +132,13 @@ function projectMenu(anchor, key, cwd, sessions) {
     { label: T('Bu klasörde yeni oturum'), onClick: () => newSession(A.current, cwd) },
     { label: T('Yeni oturum, ayrı çalışma ağacında'), sub: T('Git deposuysa: kendi dalı ve klasörüyle, öbür oturumlarla çakışmadan'), onClick: () => newWorktreeSession(A.current, cwd) },
     { label: T('Klasörü aç'), onClick: () => ikili.openFolder(cwd) },
+    // Klasör varsayılanları: bu klasörde açılan yeni oturumlar aynı model, efor ve izin kipiyle başlar.
+    base ? { label: T('Bu oturumun ayarlarını klasör varsayılanı yap'), sub: T('Model, efor ve izin kipi: {0}', sessName(base)), onClick: async () => {
+      const r = await ikili.projectDefaults(base.sid, false);
+      if (!r.ok) { toast(r.error || T('Kaydedilemedi')); return; }
+      A.projects = r.projects; toast(T('Bu klasörde açılan yeni oturumlar bu ayarlarla başlayacak.'));
+    } } : null,
+    base && A.projects[key.slice(2)] ? { label: T('Klasör varsayılanlarını temizle'), onClick: async () => { const r = await ikili.projectDefaults(base.sid, true); if (r.ok) { A.projects = r.projects; toast(T('Klasör varsayılanları temizlendi.')); } } } : null,
     'hr',
     sessions.length
       ? { label: T('Klasörü listeden kaldır'), danger: true, submenu: () => [
@@ -373,7 +381,8 @@ function accountMenu(anchor) {
     items.push({ label: T('Kullanım ve sınırlar'), sub: T('Kalan kullanım ve sıfırlanma zamanı'), onClick: () => openUsage(aid) });
     // claude.ai sayfaları bu hesaba özel bir tarayıcı penceresinde açılır (her hesap kendi girişiyle).
     const web = (page) => async () => { const r = await ikili.accountWeb(aid, page); if (!r.ok) toast(r.error || T('Açılamadı')); };
-    items.push({ label: T('Claude sohbeti'), sub: T('claude.ai sohbeti, bu hesaba özel ayrı pencerede'), onClick: () => openChatWindow(aid) });
+    items.push({ label: T('Claude sohbeti'), sub: acc.chatInDefault ? T('claude.ai sohbeti, kendi tarayıcında') : T('claude.ai sohbeti, bu hesaba özel ayrı pencerede'), onClick: () => openChatWindow(aid) });
+    items.push({ label: T('Sohbeti kendi tarayıcımda aç'), sub: T('Tarayıcında claude.ai\'a bu hesapla zaten girişliysen giriş sorulmaz'), checked: !!acc.chatInDefault, onClick: async () => { const r = await ikili.chatBrowser(aid, !acc.chatInDefault); if (r.ok) { A.accounts = r.accounts; syncAll(); } } });
     items.push({ label: T('claude.ai\'da aç'), sub: T('Bu hesaba özel tarayıcı penceresi; ilk seferde bir kez giriş yaparsın'), submenu: () => [
       { label: T('Kullanım'), onClick: web('usage') },
       { label: T('Faturalandırma'), onClick: web('billing') },

@@ -35,6 +35,14 @@ function renderCtx() {
   c1.append(crow('monitor', T('Yerel')));
   c1.append(crow('folder', baseName(s.cwd), { sub: s.cwd, onClick: () => ikili.openFolder(s.cwd), title: T('Klasörü Dosya Gezgini\'nde aç') }));
   if (s.git.branch) c1.append(crow('branch', s.git.branch));
+  if (s.pr && s.pr.pr) {
+    const pr = s.pr.pr;
+    const state = pr.state === 'MERGED' ? T('birleştirildi') : (pr.state === 'CLOSED' ? T('kapalı') : (pr.draft ? T('taslak') : T('açık')));
+    const checks = !pr.checks ? '' : (pr.bad ? T('{0} denetim başarısız', pr.bad) : (pr.pending ? T('{0} denetim sürüyor', pr.pending) : T('denetimler geçti')));
+    c1.append(crow('branch', 'PR #' + pr.number, { sub: state, right: checks, onClick: () => ikili.openExternal(pr.url), title: pr.title + '\n' + T('GitHub\'da aç') }));
+  } else if (s.pr && s.pr.compare && !/^(main|master)$/.test(s.git.branch)) {
+    c1.append(crow('branch', T('PR aç'), { sub: T('GitHub\'da karşılaştırma sayfası'), onClick: () => ikili.openExternal(s.pr.compare) }));
+  }
   c1.append(crow('user', acc.label, { sub: a.loggedIn ? (a.email || T('giriş yapıldı')) : T('giriş yapılmadı') }));
   if (s.proj.instructions) c1.append(crow('book', T('Talimatlar'), { sub: 'CLAUDE.md', onClick: () => ikili.openFile(s.sid, s.proj.instructions), title: s.proj.instructions + '\n' + T('Düzenleyicide aç') }));
   else c1.append(crow('book', T('Talimatlar'), { sub: T('yok'), onClick: () => toast(T('Bu klasörde CLAUDE.md yok. Kutuya /init yazarak oluşturabilirsin.')) }));

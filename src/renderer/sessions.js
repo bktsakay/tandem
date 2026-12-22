@@ -171,6 +171,12 @@ async function refreshGit(s) {
   s.git = await ikili.git(s.sid).catch(() => ({})) || {};
   syncComposer(s);
   if (s.sid === A.activeSid) { renderCtx(); renderTitle(); }
+  // Dal için açık bir PR varsa (GitHub CLI kuruluysa) sağ panelde gösterilir.
+  if (s.git.branch && s.git.remote) {
+    const r = await ikili.pr(s.sid).catch(() => null);
+    s.pr = r && r.ok ? r : null;
+    if (s.sid === A.activeSid) renderCtx();
+  } else s.pr = null;
 }
 // Talimat dosyası, bellek klasörü ve bağlı bağdaştırıcılar (sağ panel).
 async function refreshProject(s) {

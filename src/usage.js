@@ -17,6 +17,26 @@ function createUsage({ accounts, liveChat, dataDir, home }) {
   let lightOk = true;         // hafif kip bu Claude Code sürümünde çalışmazsa bir daha denenmez
 
   const save = () => { try { fs.writeFileSync(file, JSON.stringify(cache)); } catch { /* yazılamazsa önbellek yalnız bellekte kalır */ } };
+  // Kullanım geçmişi: hesap başına en çok 20 dakikada bir nokta yazılır (grafik için).
+  const histFile = path.join(dataDir, 'kullanim-gecmisi.jsonl');
+  const lastPoint = new Map();
+  function logPoint(id, u) {
+    const now = Date.now();
+    if (now - (lastPoint.get(id) || 0) < 20 * 60 * 1000) return;
+    lastPoint.set(id, now);
+    const pt = { at: now, a: id, h5: u.five_hour ? Math.round(u.five_hour.utilization) : null, d7: u.seven_day ? Math.round(u.seven_day.utilization) : null };
+    try { fs.appendFileSync(histFile, JSON.stringify(pt) + '\n'); } catch { /* yazılamazsa grafik eksik kalır */ }
+  }
+  // Son `days` günün noktaları; dosya büyürse eski satırlar atılır.
+  function history(id, days = 7) {
+    let lines = [];
+    try { lines = fs.readFileSync(histFile, 'utf8').split('\n').filter(Boolean); } catch { return []; }
+    if (lines.length > 6000) { lines = lines.slice(-4000); try { fs.writeFileSync(histFile, lines.join('\n') + '\n'); } catch { /* geç */ } }
+    const since = Date.now() - days * 864e5;
+    const out = [];
+    for (const l of lines) { let p; try { p = JSON.parse(l); } catch { continue; } if (p.a === id && p.at >= since) out.push({ at: p.at, h5: p.h5, d7: p.d7 }); }
+    return out;
+  }
   function dropHelper(id) {
     const h = helpers.get(id);
     if (!h) return;
@@ -59,6 +79,7 @@ function createUsage({ accounts, liveChat, dataDir, home }) {
       const { session, ...limits } = r; // oturuma özgü kısım önbelleğe girmez
       cache[id] = { ...limits, at: Date.now() };
       save();
+      logPoint(id, cache[id]);
       return { ...r, at: cache[id].at };
     }).finally(() => inflight.delete(id));
     inflight.set(id, p);
@@ -67,6 +88,7 @@ function createUsage({ accounts, liveChat, dataDir, home }) {
 
   return {
     read,
+    history,
     cached: () => cache,
     // Hesap değişince (giriş, çıkış, kaldırma) eski hesabın bilgisi gösterilmesin.
     forget(id) { dropHelper(id); if (cache[id]) { delete cache[id]; save(); } },

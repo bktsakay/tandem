@@ -39,6 +39,7 @@ function paletteItems() {
   act(T('Ayarlar'), '', () => openSettings());
   act(T('Kısayollar'), 'Ctrl+/', () => openShortcuts());
   act(T('Tanıtım turu'), '', () => openGuide());
+  if (window.chrome && window.chrome.webview) act(T('Tandem\'den çık'), '', () => window.chrome.webview.postMessage('quit'));
   act(T('Tema: koyu'), '', () => saveDuo({ theme: 'dark' }));
   act(T('Tema: açık'), '', () => saveDuo({ theme: 'light' }));
   act(T('Tema: sistemle aynı'), '', () => saveDuo({ theme: 'system' }));
