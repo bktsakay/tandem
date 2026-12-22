@@ -46,8 +46,9 @@ Elle kurmak istersen: `npm install`, `npm run pencere`, sonra `npm run kisayol`.
 
 ## Neler var
 
-- **Oturumlar (sol):** her oturum bir hesap + bir klasördür. Tek bir listede, en son kullanılan en üstte durur;
-  satırın solundaki renkli nokta hesabı gösterir. Kapatıp açınca geri gelirler.
+- **Oturumlar (sol):** her oturum bir hesap + bir klasördür. Liste alttaki seçicide seçili hesabın oturumlarını
+  gösterir, en son kullanılan en üstte; hesap değişince liste de değişir ve o hesabın son oturumu açılır.
+  Başka bir hesapta yanıt bekleyen oturum varsa seçicide küçük bir nokta çıkar. Kapatıp açınca geri gelirler.
 - **Oturum menüsü (`⋯`):** başlıkta ve satırda aynı menü açılır: şununla aç (Dosya Gezgini, VS Code, Terminal),
   sabitle `P`, okunmamış işaretle `U`, yeniden adlandır `R`, başka hesaba taşı, dallandır `F`, izin modu, arşivle `A`,
   sil `Backspace`. Harfler menü açıkken çalışan kısayollardır. **Dallandır** aynı sohbetten devam eden ikinci bir

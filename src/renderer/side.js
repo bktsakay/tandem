@@ -1,6 +1,6 @@
 'use strict';
 /* global A, $, el, btn, T, toast, icon, sessName, openMenu, askText, ikili, usagePeak, fmtReset, sessionMenu,
-   activate, ensureOpen, openLogin, openUsage, syncAll, requestNotify */
+   activate, deactivate, ensureOpen, openLogin, openUsage, syncAll, requestNotify */
 // Sol çubuk: tek oturum listesi (en son kullanılan üstte, hesap rengi noktayla),
 // en altta tek satırlık hesap seçici (giriş, kullanım, hesap yönetimi).
 
@@ -25,8 +25,10 @@ function renderSide() {
   const box = $('#groups');
   box.textContent = '';
   A.order = [];
-  const all = [...A.sess.values()].filter((s) => !s.archived);
-  const archived = [...A.sess.values()].filter((s) => s.archived);
+  // Liste yalnız alttaki seçicide seçili hesabın oturumlarını gösterir.
+  const mine = [...A.sess.values()].filter((s) => s.account === A.current);
+  const all = mine.filter((s) => !s.archived);
+  const archived = mine.filter((s) => s.archived);
   const section = (key, title, list) => {
     if (!list.length) return;
     const g = el('div', 'group' + (A.closedGroups.has(key) ? ' closed' : ''));
@@ -80,16 +82,27 @@ function renderAccounts() {
   const who = el('span', 'who');
   const p = usagePeak(A.usage[aid]);
   who.append(el('b', '', acc.label), el('span', '', ' · ' + accountName(aid) + (p ? ` · %${p.pct}` : '')));
-  row.append(el('span', 'avatar', a.loggedIn && a.email ? a.email[0].toUpperCase() : acc.label.slice(0, 1).toUpperCase()), who, usageRing(aid), icon('chev'));
+  row.append(el('span', 'avatar', a.loggedIn && a.email ? a.email[0].toUpperCase() : acc.label.slice(0, 1).toUpperCase()), who);
+  // Başka bir hesapta bekleyen oturum varsa küçük bir nokta gösterilir.
+  const others = Object.keys(A.accounts).filter((id) => id !== aid).reduce((n, id) => n + waitingElsewhere(id), 0);
+  if (others) { const d = el('span', 'adot wait'); d.title = T('Başka hesapta {0} oturum yanıt bekliyor', others); row.append(d); }
+  row.append(usageRing(aid), icon('chev'));
   row.addEventListener('click', () => accountMenu(row));
   box.append(row);
 }
 
+// Hesap değişince liste o hesabın oturumlarına döner ve en son kullanılanı açılır;
+// o hesabın oturumu yoksa karşılama ekranı gösterilir.
 function selectAccount(aid) {
   A.current = aid;
   ikili.saveSettings({ account: aid });
-  renderAccounts();
+  const cur = A.sess.get(A.activeSid);
+  if (cur && cur.account === aid) { syncAll(); return; }
+  const next = [...A.sess.values()].filter((s) => s.account === aid && !s.archived).sort((a, b) => (b.lastUsed || 0) - (a.lastUsed || 0))[0];
+  if (next) activate(next.sid); else deactivate();
 }
+// Başka hesaplarda yanıt bekleyen ya da okunmamış oturum sayısı (seçicideki uyarı noktası için).
+const waitingElsewhere = (aid) => [...A.sess.values()].filter((s) => s.account === aid && !s.archived && (s.unread || s.st.perms.length)).length;
 
 function accountMenu(anchor) {
   const aid = A.current;
@@ -99,7 +112,8 @@ function accountMenu(anchor) {
   for (const [id, x] of Object.entries(A.accounts)) {
     const p = usagePeak(A.usage[id]);
     const au = A.auth[id] || {};
-    items.push({ label: x.label, sub: au.loggedIn ? (au.email || T('giriş yapıldı')) : T('giriş yapılmadı'), checked: id === aid, right: p ? `%${p.pct}` : '', onClick: () => selectAccount(id) });
+    const wait = id === aid ? 0 : waitingElsewhere(id);
+    items.push({ label: x.label, sub: au.loggedIn ? (au.email || T('giriş yapıldı')) : T('giriş yapılmadı'), checked: id === aid, right: (wait ? `● ${wait}   ` : '') + (p ? `%${p.pct}` : ''), onClick: () => selectAccount(id) });
   }
   items.push({ label: T('Hesap ekle'), sub: T('Kendi ayar klasörüyle yeni bir hesap yuvası'), onClick: addAccount });
   items.push('hr', { head: acc.label + (a.loggedIn && a.plan ? ` · ${a.plan}` : '') });

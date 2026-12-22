@@ -390,3 +390,6 @@ body.no-ctx #main { border-right: 0; }
   #side, #ctx { display: none !important; }
   #main { border: 0; }
 }
+
+/* başka hesapta bekleyen oturum uyarısı */
+.acct .adot.wait { width: 7px; height: 7px; border-radius: 50%; background: #e0bd6c; flex: none; }

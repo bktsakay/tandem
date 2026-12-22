@@ -6,7 +6,7 @@
 
 function syncAll() {
   const s = A.sess.get(A.activeSid);
-  $('#welcome').hidden = A.sess.size > 0;
+  $('#welcome').hidden = !!s;
   const name = $('#titleName');
   name.textContent = '';
   if (s) name.append(sessName(s), el('i', '', '  ·  ' + A.accounts[s.account].label));
@@ -25,7 +25,9 @@ function syncAll() {
 function renderWelcome() {
   const wb = $('#welcomeBtns');
   wb.textContent = '';
-  for (const [aid, acc] of Object.entries(A.accounts)) {
+  // Seçili hesap önce gelir.
+  const order = Object.entries(A.accounts).sort((x, y) => (y[0] === A.current) - (x[0] === A.current));
+  for (const [aid, acc] of order) {
     const b = btn('wbtn', null, () => openPicker({ mode: 'new', account: aid }));
     b.style.setProperty('--gc', acc.color);
     b.append(el('b', '', acc.label), el('small', '', acc.configDir));

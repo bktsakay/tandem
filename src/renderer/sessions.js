@@ -64,9 +64,8 @@ async function closeSession(s) {
   s.pane.remove();
   A.sess.delete(s.sid);
   if (A.activeSid === s.sid) {
-    A.activeSid = null;
-    const next = [...A.sess.values()].find((x) => x.account === s.account) || [...A.sess.values()][0];
-    if (next) activate(next.sid); else syncAll();
+    const next = [...A.sess.values()].filter((x) => x.account === s.account && !x.archived).sort((a, b) => (b.lastUsed || 0) - (a.lastUsed || 0))[0];
+    if (next) activate(next.sid); else deactivate();
   } else syncAll();
 }
 
@@ -155,8 +154,8 @@ async function archiveSession(s, on) {
   if (on) {
     s.opened = false; s.st = { ...s.st, running: false, busy: false, perms: [] };
     if (s.sid === A.activeSid) {
-      const next = [...A.sess.values()].find((x) => !x.archived);
-      if (next) activate(next.sid);
+      const next = [...A.sess.values()].filter((x) => x.account === s.account && !x.archived).sort((a, b) => (b.lastUsed || 0) - (a.lastUsed || 0))[0];
+      if (next) activate(next.sid); else deactivate();
     }
   }
 }
@@ -231,6 +230,14 @@ async function refreshContext(s) {
   const r = await ikili.context(s.sid).catch(() => null);
   s.ctxUse = r && r.ok ? r : null;
   if (s.sid === A.activeSid) renderCtx();
+}
+
+// Açık oturum kalmadığında (seçili hesabın oturumu yoksa) karşılama ekranına dönülür.
+function deactivate() {
+  A.activeSid = null;
+  for (const x of A.sess.values()) x.pane.classList.remove('active');
+  closeDetail(true);
+  syncAll();
 }
 
 async function activate(sid) {

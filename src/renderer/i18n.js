@@ -257,6 +257,7 @@ const EN = {
   'Görseli buraya bırak': 'Drop the image here',
   // oturum adı, sabitleme, dışa aktarma, panel satırları
   'Oturumun adı': 'Session name',
+  'Başka hesapta {0} oturum yanıt bekliyor': '{0} session(s) in another account need attention',
   'Düzenledi {0}': 'Edited {0}',
   'Çalıştırdı {0}': 'Ran {0}',
   'Okudu {0}': 'Read {0}',
