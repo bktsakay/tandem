@@ -72,6 +72,8 @@ function loadStore() {
   store.settings = {
     lang: rs.lang === 'en' ? 'en' : 'tr', notify: !!rs.notify, account: ACCOUNTS[rs.account] ? rs.account : null,
     sendKey: rs.sendKey === 'ctrlEnter' ? 'ctrlEnter' : 'enter', zoom: [90, 100, 110, 125].includes(rs.zoom) ? rs.zoom : 100, confirmClose: rs.confirmClose !== false,
+    theme: ['dark', 'light', 'system'].includes(rs.theme) ? rs.theme : 'dark', chatWidth: ['narrow', 'normal', 'wide', 'full'].includes(rs.chatWidth) ? rs.chatWidth : 'normal',
+    groupByProject: rs.groupByProject !== false, showCodeConvs: rs.showCodeConvs !== false, useDesktopIndex: rs.useDesktopIndex === true,
   };
 }
 function saveStore() {
@@ -154,7 +156,7 @@ function dropChat(sid) {
   if (c) { c.stop(); chats.delete(sid); }
 }
 const settingsApi = createSettingsApi({
-  accounts: () => ACCOUNTS, sessions: () => store.sessions, findSession, chats, dropChat: (sid) => dropChat(sid), openWithShell: (t) => openWithShell(t), runOnce,
+  accounts: () => ACCOUNTS, sessions: () => store.sessions, settings: () => store.settings, findSession, chats, dropChat: (sid) => dropChat(sid), openWithShell: (t) => openWithShell(t), runOnce,
 });
 function stopAccountChats(accountId) {
   for (const s of store.sessions) if (s.account === accountId) dropChat(s.sid);
@@ -457,6 +459,7 @@ async function api(p, body) {
       if (typeof body.confirmClose === 'boolean') store.settings.confirmClose = body.confirmClose;
       if (typeof body.groupByProject === 'boolean') store.settings.groupByProject = body.groupByProject;
       if (typeof body.showCodeConvs === 'boolean') store.settings.showCodeConvs = body.showCodeConvs;
+      if (typeof body.useDesktopIndex === 'boolean') store.settings.useDesktopIndex = body.useDesktopIndex;
       if (['dark', 'light', 'system'].includes(body.theme)) store.settings.theme = body.theme;
       if (['narrow', 'normal', 'wide', 'full'].includes(body.chatWidth)) store.settings.chatWidth = body.chatWidth;
       saveStore();

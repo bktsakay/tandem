@@ -29,7 +29,7 @@ function renderAllConversations() {
     for (const c of g.list) {
       const row = btn('conv', null, () => openOldConversation(c, hist.aid));
       const when = Date.now() - c.mtime < 7 * 864e5 ? fmtAgo(c.mtime) : new Date(c.mtime).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
-      const tag = hist.known && c.own === 'no' ? T('başka hesap') + ' · ' : (hist.known && c.own === 'unknown' ? T('sahibi belirsiz') + ' · ' : '');
+      const tag = (c.archived ? T('arşiv') + ' · ' : '') + (hist.known && c.own === 'no' ? T('başka hesap') + ' · ' : (hist.known && c.own === 'unknown' ? T('sahibi belirsiz') + ' · ' : ''));
       row.append(el('span', 'ct', c.title), el('span', 'cw', tag + (c.openSid ? T('açık') + ' · ' + when : (c.exists ? when : T('klasör bulunamadı')))));
       if (!c.exists && !c.openSid) { row.disabled = true; row.title = T('Bu sohbetin klasörü artık yok: {0}', c.cwd); }
       list.append(row);
@@ -47,7 +47,11 @@ async function openOldConversation(c, aid) {
   if (s) {
     await resumeConversation(s, c.id);
     // Oturum, sohbetin Claude Code'daki adını taşır.
-    if (c.title && c.title !== '(başlıksız sohbet)') await updateSession(s, { title: c.title.slice(0, 60) });
+    // Claude masaüstü uygulamasında sabitliyse burada da sabitlenir.
+    const patch = {};
+    if (c.title && c.title !== '(başlıksız sohbet)') patch.title = c.title.slice(0, 60);
+    if (c.starred) patch.pinned = true;
+    if (Object.keys(patch).length) await updateSession(s, patch);
   }
   refreshCodeConvs(aid, true); // açılan sohbet soldaki eski sohbetler listesinden düşer
 }

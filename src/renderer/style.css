@@ -660,3 +660,9 @@ body.split .pane:not(.active) .panehead { background: var(--tint-1); }
 .group.dragging { opacity: .45; }
 .group.gdropbefore { box-shadow: 0 -2px 0 var(--blue); }
 .group.gdropafter { box-shadow: 0 2px 0 var(--blue); }
+
+/* karşılama ekranı: uzun klasör yolları kartları ve sayfayı genişletmesin */
+#welcome { overflow-x: hidden; }
+.welcome-btns { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); }
+.wbtn { min-width: 0; }
+.wbtn b, .wbtn small { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

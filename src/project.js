@@ -211,7 +211,7 @@ async function listAllConversations(configDir, limit = 400) {
     const own = info.owner ? (me ? (info.owner === me ? 'yes' : 'no') : 'unknown') : (/cli/.test(info.entry) ? 'cli' : 'unknown');
     items.push({ id: f.id, cwd: info.cwd, mtime: f.mtime, title: info.title, exists: isDirSafe(info.cwd), own });
   }
-  return { known: !!me, items };
+  return { known: !!me, me, items };
 }
 const isDirSafe = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
 

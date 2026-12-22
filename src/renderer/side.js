@@ -178,7 +178,7 @@ function renderSide() {
   box.textContent = '';
   A.order = [];
   const hiddenConvs = new Set(lsList('duo.hiddenConvs')); const hiddenProj = new Set(lsList('duo.hiddenProjects'));
-  const convs = (A.settings.showCodeConvs === false ? [] : (A.codeConvs[A.current] || [])).filter((c) => !c.openSid && c.exists && !hiddenConvs.has(c.id) && !hiddenProj.has(projKey(c.cwd)));
+  const convs = (A.settings.showCodeConvs === false ? [] : (A.codeConvs[A.current] || [])).filter((c) => !c.openSid && c.exists && !c.archived && !hiddenConvs.has(c.id) && !hiddenProj.has(projKey(c.cwd)));
   // Arama: ad ya da klasörde geçen oturumlar (tüm hesaplardan) ve seçili hesabın eski sohbetleri.
   const q = A.query.trim().toLocaleLowerCase('tr');
   if (q) {
@@ -203,7 +203,7 @@ function renderSide() {
   const section = (key, title, list, opts = {}) => {
     const old = opts.old || [];
     if (!list.length && !old.length) return;
-    const codeOnly = !list.length;
+    const codeOnly = !list.length && key !== 'pin';
     const closed = codeOnly ? !A.openGroups.has(key) : A.closedGroups.has(key);
     const g = el('div', 'group' + (closed ? ' closed' : ''));
     g.dataset.key = key;
@@ -251,17 +251,18 @@ function renderSide() {
   // Sabitlenenler: sürükleyerek verilen sırada, sırası olmayanlar sonda.
   const order = pinOrder();
   const rank = (s) => { const i = order.indexOf(s.sid); return i === -1 ? 1e6 : i; };
-  section('pin', T('Sabitlenmiş'), all.filter((s) => s.pinned).sort((a, b) => rank(a) - rank(b) || byRecent(a, b)));
+  // Claude masaüstü uygulamasında sabitlenmiş eski sohbetler de bu bölümde görünür (oturum dizini açıksa).
+  section('pin', T('Sabitlenmiş'), all.filter((s) => s.pinned).sort((a, b) => rank(a) - rank(b) || byRecent(a, b)), { old: convs.filter((c) => c.starred) });
   const rest = all.filter((s) => !s.pinned).sort(byRecent);
   if (A.settings.groupByProject === false) {
     section('recent', T('Son oturumlar'), rest);
-    section('code', T('Claude Code sohbetleri'), [], { old: convs });
+    section('code', T('Claude Code sohbetleri'), [], { old: convs.filter((c) => !c.starred) });
   } else {
     // Projeye (klasöre) göre gruplar; en son çalışılan proje üstte.
     const groups = new Map();
     const group = (cwd) => { const key = projKey(cwd); if (!groups.has(key)) groups.set(key, { cwd, list: [], old: [], last: 0 }); return groups.get(key); };
     for (const s of rest) { const g = group(s.cwd); g.list.push(s); g.last = Math.max(g.last, s.lastUsed || 0); }
-    for (const c of convs) { const g = group(c.cwd); g.old.push(c); g.last = Math.max(g.last, c.mtime || 0); }
+    for (const c of convs) { if (c.starred) continue; const g = group(c.cwd); g.old.push(c); g.last = Math.max(g.last, c.mtime || 0); }
     // Elle verilen sıra (sürükleyerek) korunur; sırası olmayan yeni gruplar en üste, en son çalışılan başa gelir.
     const porder = lsList('duo.projorder');
     const prank = (key) => porder.indexOf('p:' + key);

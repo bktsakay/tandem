@@ -142,6 +142,8 @@ const EN = {
   'Eski sohbetleri gizlenir; kayıtlar Claude Code\'da durur': 'Its earlier conversations are hidden; the records stay in Claude Code',
   'Başka hesaba ait {0} sohbet listeden kaldırıldı.': 'Removed {0} conversation(s) that belong to another account from the list.',
   'Gizlenen sohbetler ve klasörler': 'Hidden conversations and folders', 'Sol çubuktan kaldırdığın {0} öğe': '{0} item(s) you removed from the sidebar', 'Geri getir': 'Restore',
+  'Claude masaüstü uygulamasının oturum listesini kullan': 'Use the Claude desktop app\'s session list', 'arşiv': 'archived',
+  'Sohbetin hangi hesaba ait olduğu, adı, sabitli ve arşivli olması uygulamanın kendi dosyalarından salt okunur alınır. Belgelenmemiş bir düzen; uygulama güncellenince çalışmayabilir.': 'Which account a conversation belongs to, its name, and whether it is pinned or archived are read (read-only) from the app\'s own files. This layout is undocumented and may stop working when the app updates.',
   // dosya görünümü
   'Yolu kopyala': 'Copy path', 'Yol kopyalandı.': 'Path copied.', 'Son kayda göre değişiklikler': 'Changes since the last commit',
   'Dosyanın tamamı': 'Whole file', '{0} satır': '{0} lines',

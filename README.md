@@ -92,6 +92,9 @@ Elle kurmak istersen: `npm install`, `npm run pencere`, sonra `npm run kisayol`.
   açılır ve sohbet kaldığı yerden sürer. Sol çubuktaki "Claude Code sohbetleri" düğmesi hepsini aranabilir bir pencerede gösterir.
   Aynı ayar klasörünü başka bir hesap da kullandıysa (örneğin Claude masaüstü uygulaması başka hesapla açıkken) yalnız yuvaya
   girişli hesabın sohbetleri listelenir; diğerleri pencerede bir onay kutusuyla gösterilebilir.
+  İsteğe bağlı olarak (Ayarlar › Genel) Claude masaüstü uygulamasının oturum listesi salt okunur kullanılır: hesap ayrımı
+  kesinleşir, orada sabitlenen sohbetler "Sabitlenmiş" bölümünde görünür, arşivlenenler gizlenir. Bu, uygulamanın belgelenmemiş
+  iç dosyalarına dayanır ve bir güncellemede çalışmayabilir; varsayılan olarak kapalıdır.
 - **Proje grupları:** sol çubukta oturumlar klasör adının altında toplanır; başlıktaki `+` aynı klasörde yeni oturum açar.
   Klasör başlığını sürükleyerek sırayı değiştirir, "⋯" ya da sağ tık ile klasörü listeden kaldırırsın (Ayarlar › Genel'den geri getirilir).
   Çalışan oturumda kıvılcım, yanıt bekleyende sarı rozet görünür. Oturumu "Sabitlenmiş" bölümüne sürükleyerek sabitler ve sıralarsın.
@@ -156,6 +159,7 @@ npm start
 | `src/renderer/ctx.js` | Sağ panel, görev ve fark ayrıntısı |
 | `src/renderer/dialogs.js` | Giriş, klasör, kullanım ve sohbetler pencereleri |
 | `src/usage.js` | Kullanım ve sınırların okunması: önbellek, hafif yardımcı süreç |
+| `src/desktopindex.js` | Claude masaüstü uygulamasının oturum listesi (isteğe bağlı, salt okunur) |
 | `src/terminal.js`, `src/renderer/term.js` | Terminal bölmesi |
 | `src/renderer/busy.js`, `hl.js`, `fileview.js`, `ctxmenu.js`, `resize.js` | Çalışma göstergesi, kod renklendirme, dosya görünümü, sağ tık menüsü, çubuk genişlikleri |
 | `src/renderer/history.js` | Hesabın tüm eski Claude Code sohbetleri |

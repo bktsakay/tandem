@@ -4,6 +4,7 @@
 
 const cc = require('./ccsettings');
 const project = require('./project');
+const { readDesktopIndex } = require('./desktopindex');
 
 module.exports = function createSettingsApi(ctx) {
   // ctx: { accounts(), findSession(sid), chats, dropChat(sid), openWithShell(target), runOnce(account, args, timeout, cwd) }
@@ -32,7 +33,19 @@ module.exports = function createSettingsApi(ctx) {
       const open = new Map(ctx.sessions().filter((m) => m.account === id && m.claudeId).map((m) => [m.claudeId, m.sid]));
       const all = await project.listAllConversations(acc.configDir);
       // known: girişli hesabın kimliği okunabildi; o zaman başka hesapların sohbetleri ayrılabilir.
-      return { ok: true, known: all.known, items: all.items.map((c) => ({ ...c, openSid: open.get(c.id) || null })) };
+      // İsteğe bağlı: Claude masaüstü uygulamasının oturum dizini hesabı kesinleştirir, adı, sabitlemeyi ve arşivi verir.
+      const desk = ctx.settings().useDesktopIndex ? await readDesktopIndex() : null;
+      const items = all.items.map((c) => {
+        const d = desk && desk.get(c.id);
+        const item = { ...c, openSid: open.get(c.id) || null };
+        if (d) {
+          if (all.me) item.own = d.account === all.me ? 'yes' : 'no';
+          if (d.title) item.title = d.title;
+          item.starred = d.starred; item.archived = d.archived;
+        }
+        return item;
+      });
+      return { ok: true, known: all.known, desktop: !!desk, items };
     }
     if (p === '/api/session-usage') {
       const c = ctx.chats.get(q.get('sid') || '');
