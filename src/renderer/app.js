@@ -117,7 +117,7 @@ function createSession(meta) {
   $('#panes').appendChild(pane);
   const s = {
     sid, account, cwd: meta.cwd, pane, loaded: false, opened: false,
-    st: { running: false, busy: false, model: null, mode: 'default', models: [], rc: { state: 'off', url: '', detail: '' }, perms: [], effort: meta.effort || null },
+    st: { running: false, busy: false, model: null, mode: 'default', models: [], rc: { state: 'off', url: '', detail: '' }, perms: [], effort: meta.effort || null, choice: meta.model || null },
     ctxUse: null,
     atts: [], unread: false, rcBusy: false, git: {}, files: [], tasks: new Map(),
     ta: $('.composer textarea', pane), sendBtn: $('.send', pane), composer: $('.composer', pane), attsBox: $('.atts', pane),
@@ -228,9 +228,9 @@ async function activate(sid) {
 
 // ---------- görünümü eşitle ----------
 function modelLabel(s) {
-  const m = s.st.models.find((x) => x.value === s.st.model) || s.st.models.find((x) => x.value === 'default');
+  const m = s.st.models.find((x) => x.value === (s.st.choice || 'default'));
   if (m) return m.name.replace(/\s*\(recommended\)/i, '').replace(/^Default$/i, 'Varsayılan');
-  return s.st.model || 'Model';
+  return s.st.choice || 'Model';
 }
 
 function syncFoot(s) {
@@ -679,14 +679,14 @@ function wireComposer(s) {
   // Model ve izin kipi yazı kutusunun altından seçilir.
   $('.f-model', pane).addEventListener('click', (ev) => {
     if (!s.st.models.length) { toast(auth[s.account] && auth[s.account].loggedIn ? 'Modeller yükleniyor…' : 'Önce bu hesapla giriş yap.'); ensureOpen(s); return; }
-    const cur = s.st.models.find((m) => m.value === s.st.model) ? s.st.model : 'default';
+    const cur = s.st.choice || 'default';
     openMenu(ev.currentTarget, [{ head: 'Model' }, ...s.st.models.map((m) => ({
       label: m.name, sub: (m.desc || '').split(' · ').slice(0, 2).join(' · '), checked: m.value === cur,
       onClick: async () => { const r = await ikili.setModel(s.sid, m.value); if (!r.ok) toast(r.error || 'Model değiştirilemedi'); },
     }))], { up: true, alignRight: true });
   });
   $('.f-effort', pane).addEventListener('click', (ev) => {
-    const cur = s.st.models.find((m) => m.value === s.st.model) || s.st.models.find((m) => m.value === 'default');
+    const cur = s.st.models.find((m) => m.value === (s.st.choice || 'default'));
     const levels = cur && cur.efforts && cur.efforts.length ? cur.efforts : Object.keys(EFFORTS);
     const pick = async (v) => {
       const r = await ikili.setEffort(s.sid, v);

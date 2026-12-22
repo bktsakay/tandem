@@ -73,9 +73,10 @@ function runOnce(account, args, timeoutMs = 20000) {
 
 class Chat {
   // on(event, payload): 'msg' (CLI iletisi), 'perm' (izin sorusu), 'permdone', 'state', 'exit'
-  constructor({ sid, account, cwd, resumeId, effort, on }) {
+  constructor({ sid, account, cwd, resumeId, effort, model, on }) {
     this.sid = sid; this.account = account; this.cwd = cwd; this.on = on;
     this.effort = effort || null;      // null = Claude Code'un varsayılanı
+    this.choice = model || null;       // kullanıcının seçtiği model (null = varsayılan); yeniden açılışta korunur
     this.spawnEffort = null;           // çalışan sürecin açıldığı efor
     this.claudeId = resumeId || null;
     this.proc = null; this.buf = '';
@@ -92,7 +93,7 @@ class Chat {
   state() {
     return {
       running: this.running, busy: this.busy, model: this.model, mode: this.mode, models: this.models,
-      rc: this.rc, claudeId: this.claudeId, cwd: this.cwd, effort: this.effort,
+      rc: this.rc, claudeId: this.claudeId, cwd: this.cwd, effort: this.effort, choice: this.choice,
       perms: [...this.perms.values()],
     };
   }
@@ -109,6 +110,7 @@ class Chat {
     if (resume) args.push('--resume', resume);
     // Efor yalnız açılışta verilebiliyor (--effort); değişince süreç sohbete devam ederek yeniden açılır.
     if (this.effort) args.push('--effort', this.effort);
+    if (this.choice) args.push('--model', this.choice);
     this.spawnEffort = this.effort;
     const startedAt = Date.now();
     this.gotTurn = false;
@@ -337,7 +339,7 @@ class Chat {
   }
 
   async setModel(model) {
-    try { await this.request({ subtype: 'set_model', model }); this.model = model; this.emitState(); return { ok: true }; }
+    try { await this.request({ subtype: 'set_model', model }); this.choice = model === 'default' ? null : model; this.emitState(); return { ok: true }; }
     catch (e) { return { ok: false, error: e.message }; }
   }
 

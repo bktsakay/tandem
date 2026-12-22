@@ -105,7 +105,7 @@ function getChat(sid) {
   const meta = findSession(sid);
   if (!meta) return null;
   chat = new Chat({
-    sid, account: ACCOUNTS[meta.account], cwd: meta.cwd, resumeId: meta.claudeId || null, effort: meta.effort || null,
+    sid, account: ACCOUNTS[meta.account], cwd: meta.cwd, resumeId: meta.claudeId || null, effort: meta.effort || null, model: meta.model || null,
     on: (ev, data) => {
       if (ev === 'msg') {
         let m = data;
@@ -346,7 +346,16 @@ async function api(p, body) {
     }
     case '/api/interrupt': { const c = chats.get(sid); return c ? c.interrupt() : { ok: true }; }
     case '/api/mode': { const c = getChat(sid); if (!c) return { ok: false }; const st = c.start(); return st.ok ? c.setMode(String(body.mode)) : st; }
-    case '/api/model': { const c = getChat(sid); if (!c) return { ok: false }; const st = c.start(); return st.ok ? c.setModel(String(body.model)) : st; }
+    case '/api/model': {
+      const c = getChat(sid);
+      const meta = findSession(sid);
+      if (!c || !meta) return { ok: false, error: 'Oturum bulunamadı.' };
+      const st = c.start();
+      if (!st.ok) return st;
+      const r = await c.setModel(String(body.model));
+      if (r.ok) { meta.model = c.choice; saveStore(); } // seçim kalıcı: yeniden açılışta --model ile verilir
+      return r;
+    }
     case '/api/effort': {
       const meta = findSession(sid);
       const c = getChat(sid);
