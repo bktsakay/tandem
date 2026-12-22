@@ -1,5 +1,5 @@
 'use strict';
-/* global A, $, el, btn, T, toast, icon, baseName, locale, ikili, createChatView */
+/* global A, $, el, btn, T, toast, icon, baseName, locale, ikili, createChatView, openSettings */
 // Sağ panel: ortam, çıktılar, değişiklikler, arka plan görevleri; bir göreve ya da dosyaya tıklanınca ayrıntısı.
 
 function crow(iconName, label, opts = {}) {
@@ -70,9 +70,11 @@ function renderCtx() {
     const c5 = el('section', 'sec');
     const h = btn('sechead', null, () => { s.showMcp = !s.showMcp; renderCtx(); });
     h.append(el('span', '', T('Bağdaştırıcılar')), icon('chev'), el('small', '', T('{0} bağlı', okCount)));
+    const manage = btn('more-link', T('Bağdaştırıcıları yönet'), () => openSettings('mcp'));
     h.classList.toggle('open', !!s.showMcp);
     h.setAttribute('aria-expanded', String(!!s.showMcp));
     c5.append(h); body.append(c5);
+    if (s.showMcp) c5.append(manage);
     if (s.showMcp) for (const m of s.mcp) c5.append(crow('plug', m.name, { dot: m.status === 'connected' ? 'ok' : (m.status === 'failed' ? 'bad' : ''), right: m.status === 'connected' ? T('{0} araç', m.tools) : m.status }));
   }
 
@@ -91,6 +93,25 @@ function renderCtx() {
     const d = el('span', 'diff');
     d.append(el('span', 'plus-n', '+' + s.git.added.toLocaleString(locale())), el('span', 'minus-n', '−' + s.git.removed.toLocaleString(locale())));
     c3.append(crow('branch', d, { onClick: () => openChanges(), title: T('Değişen dosyaları göster'), right: '›' }));
+  }
+
+  // --- Bu sohbet: süre, yazılan satırlar, belirteçler ---
+  if (s.sessUse && (s.sessUse.api_ms || s.sessUse.added || s.sessUse.removed)) {
+    const u = s.sessUse;
+    const c6 = sec(T('Bu sohbet'));
+    const secs = Math.round((u.api_ms || 0) / 1000);
+    if (secs) c6.append(crow('gauge', T('Claude\'un çalışma süresi'), { right: secs >= 60 ? T('{0} dk {1} sn', Math.floor(secs / 60), secs % 60) : T('{0} sn', secs) }));
+    if (u.added || u.removed) {
+      const d = el('span', 'diff');
+      d.append(el('span', 'plus-n', '+' + (u.added || 0).toLocaleString(locale())), el('span', 'minus-n', '−' + (u.removed || 0).toLocaleString(locale())));
+      c6.append(crow('code', T('Yazılan satırlar'), { right: d }));
+    }
+    // Model başına belirteçler (alan adları sürüme göre değişebildiği için giriş/çıkış adlı sayılar toplanır).
+    let tin = 0; let tout = 0;
+    for (const m of Object.values(u.models || {})) {
+      for (const [k, v] of Object.entries(m || {})) { if (typeof v !== 'number') continue; if (/output/i.test(k)) tout += v; else if (/input/i.test(k)) tin += v; }
+    }
+    if (tin || tout) c6.append(crow('task', T('Belirteçler'), { right: T('{0} B giriş · {1} B çıkış', num(tin), num(tout)) }));
   }
 
   // --- Arka plan görevleri: alt ajanlar ---

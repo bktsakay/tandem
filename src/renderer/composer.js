@@ -117,7 +117,9 @@ function wireComposer(s) {
       if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeSuggest(); return; }
     }
     if (ev.key === 'Escape') { if (s.st.busy) { ev.preventDefault(); ikili.interrupt(s.sid); } return; }
-    if (ev.key === 'Enter' && !ev.shiftKey && !ev.altKey) { ev.preventDefault(); submit(s); }
+    // Gönderme tuşu ayara bağlı: "Enter gönderir" (Shift+Enter yeni satır) ya da "Ctrl+Enter gönderir" (Enter yeni satır).
+    const sends = A.settings.sendKey === 'ctrlEnter' ? ev.ctrlKey : !ev.shiftKey;
+    if (ev.key === 'Enter' && !ev.altKey && sends) { ev.preventDefault(); submit(s); }
   });
   ta.addEventListener('paste', (ev) => onPaste(s, ev));
   s.sendBtn.addEventListener('click', () => {

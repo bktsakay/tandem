@@ -1,8 +1,8 @@
 'use strict';
 /* global A, $, el, btn, T, toast, baseName, sessName, fillIcons, translateDom, closeMenu, ikili,
-   createSession, activate, syncComposer, renderSide, renderAccounts, renderCtx, closeDetail, settingsMenu,
+   createSession, activate, syncComposer, renderSide, renderAccounts, renderCtx, closeDetail,
    refreshAuth, refreshUsage, openPicker, startNewSession, wireDialogs, closeTopDialog, closeLogin, login, sessionMenu,
-   toggleTerminal, wireTerminalEvents */
+   toggleTerminal, wireTerminalEvents, openSettings, closeSettings, applyDuoSettings, openMenu */
 // Başlangıç: sunucu olaylarını bağlar, kısayolları ve bildirimleri kurar.
 
 function syncAll() {
@@ -78,6 +78,7 @@ async function main() {
   A.settings = init.settings || A.settings;
   A.openers = init.openers || [];
   A.current = A.accounts[A.settings.account] ? A.settings.account : Object.keys(A.accounts)[0];
+  applyDuoSettings();
   document.documentElement.lang = A.settings.lang;
   fillIcons(document);
   translateDom(document.body);
@@ -90,7 +91,16 @@ async function main() {
     $('#winbtns').hidden = false;
     $('#winMin').addEventListener('click', () => host.postMessage('min'));
     $('#winMax').addEventListener('click', () => host.postMessage('max'));
-    $('#winClose').addEventListener('click', () => host.postMessage('close'));
+    $('#winClose').addEventListener('click', (ev) => {
+      // Claude çalışırken kapatmadan önce sor (Ayarlar › Genel'den kapatılabilir).
+      const busy = [...A.sess.values()].filter((s) => s.st.busy).length;
+      if (!busy || A.settings.confirmClose === false) { host.postMessage('close'); return; }
+      openMenu(ev.currentTarget, [
+        { head: T('Claude {0} oturumda çalışıyor. Yine de kapatılsın mı?', busy) },
+        { label: T('Evet, kapat'), danger: true, onClick: () => host.postMessage('close') },
+        { label: T('Vazgeç'), onClick: () => {} },
+      ], { alignRight: true });
+    });
     host.addEventListener('message', (ev) => {
       const max = ev.data === 'maximized';
       document.body.classList.toggle('maximized', max);
@@ -167,7 +177,9 @@ async function main() {
 
   $('#newBtn').addEventListener('click', () => startNewSession());
   $('#newBtnTop').addEventListener('click', () => startNewSession());
-  $('#settingsBtn').addEventListener('click', (ev) => settingsMenu(ev.currentTarget));
+  $('#settingsBtn').addEventListener('click', () => openSettings());
+  $('#setClose').addEventListener('click', closeSettings);
+  $('#settings').addEventListener('mousedown', (ev) => { if (ev.target === $('#settings')) closeSettings(); });
   wireTerminalEvents();
   $('#termBtn').addEventListener('click', () => { const s = A.sess.get(A.activeSid); if (s) toggleTerminal(s); });
   const search = $('#sessSearch');
@@ -190,6 +202,7 @@ async function main() {
   });
   window.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape' && !$('#menu').hidden) { closeMenu(); ev.preventDefault(); ev.stopPropagation(); return; }
+    if (ev.key === 'Escape' && $('#ask').hidden && !$('#settings').hidden && $('#menu').hidden) { closeSettings(); ev.preventDefault(); ev.stopPropagation(); return; }
     if (ev.key === 'Escape' && $('#ask').hidden && closeTopDialog()) { ev.preventDefault(); ev.stopPropagation(); return; }
     if (ev.ctrlKey && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === 'k') { ev.preventDefault(); ev.stopPropagation(); if (document.body.classList.contains('no-side')) setSide(true); search.focus(); search.select(); return; }
     if (ev.ctrlKey && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === 'j') { ev.preventDefault(); ev.stopPropagation(); const s = A.sess.get(A.activeSid); if (s) toggleTerminal(s); return; }

@@ -412,3 +412,53 @@ body.no-ctx #main { border-right: 0; }
 /* ---------- değişiklikler listesi ve geri al ---------- */
 .chlist { padding: 0 14px; }
 .chlist .crow .right { display: inline-flex; }
+
+/* ---------- ayarlar penceresi ---------- */
+.dialog.settings { width: min(860px, 100%); height: min(640px, 100%); }
+.setbody { flex: 1; min-height: 0; display: flex; border-top: 1px solid var(--line-2); }
+.setnav { width: 190px; flex: none; padding: 10px 8px; border-right: 1px solid var(--line-2); display: grid; gap: 2px; align-content: start; background: #0000001f; }
+.setnavbtn { text-align: left; padding: 8px 10px; border-radius: 8px; color: var(--muted); font-size: 14px; }
+.setnavbtn:hover { background: var(--hover); color: var(--text); }
+.setnavbtn.on { background: var(--active); color: var(--text); }
+.setpane { flex: 1; min-width: 0; overflow-y: auto; padding: 14px 20px 20px; user-select: text; }
+.setpane h3 { margin: 18px 0 4px; font-size: 12px; font-weight: 600; color: var(--faint); letter-spacing: .3px; }
+.setpane h3:first-child { margin-top: 2px; }
+.setrow { display: flex; align-items: center; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.settext { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.settext b { font-weight: 500; font-size: 14px; }
+.settext b.accname::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--gc); margin-right: 8px; }
+.settext small { color: var(--faint); font-size: 12.5px; overflow-wrap: anywhere; }
+.setrow .sel, .setinput { height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--bg); color: var(--text); font: 13px var(--ui); outline: 0; min-width: 0; }
+.setrow .sel { min-width: 190px; }
+.setinput { width: 220px; user-select: text; }
+.setinput.short { width: 90px; }
+.setinput:focus, .setrow .sel:focus { border-color: #6a6a6a; }
+.setacts { display: flex; gap: 6px; flex: none; }
+.setacts .ghost, .setfoot .ghost { height: 30px; font-size: 13px; }
+.setnote { color: var(--muted); font-size: 13px; margin: 12px 0 8px; line-height: 1.5; }
+.seterr { color: var(--danger); }
+.setload, .ruleempty { color: var(--faint); padding: 10px 0; font-size: 13px; }
+.setfoot { display: flex; align-items: center; gap: 12px; padding: 14px 0 0; color: var(--faint); font-size: 12.5px; }
+.setfoot span { flex: 1; }
+.setpane > .seg { display: inline-flex; margin-top: 2px; }
+.ruleform { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+.ruleform .setinput { flex: 1; width: auto; font-family: var(--mono); font-size: 12.5px; }
+.ruleform .sel { height: 32px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--bg); color: var(--text); font: 13px var(--ui); flex: none; }
+.ruleform .ghost, .ruleform .primary { height: 32px; flex: none; }
+.setpane > div > .setinput[type="search"] { width: 100%; margin: 4px 0 6px; }
+.rulehead { display: flex; align-items: baseline; gap: 10px; padding: 14px 0 6px; border-bottom: 1px solid var(--line); }
+.rulehead small { color: var(--faint); font-size: 12.5px; }
+.linkish { color: var(--muted); font-size: 12.5px; text-decoration: underline; text-underline-offset: 2px; }
+.linkish:hover { color: var(--text); }
+.rule { display: flex; align-items: center; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.rule code { flex: 1; min-width: 0; font: 12.5px var(--mono); color: var(--text); overflow-wrap: anywhere; }
+.rule .rmeta { color: var(--faint); font-size: 12px; flex: none; }
+.rbadge { flex: none; min-width: 62px; text-align: center; font-size: 11.5px; padding: 2px 8px; border-radius: 6px; background: #ffffff10; color: var(--muted); }
+.rbadge.allow { background: color-mix(in srgb, var(--ok) 18%, transparent); color: #8fdca8; }
+.rbadge.deny { background: color-mix(in srgb, var(--danger) 18%, transparent); color: #f29a93; }
+.rbadge.ask { background: color-mix(in srgb, #e0bd6c 18%, transparent); color: #e8cf8f; }
+.rulerm { width: 24px; height: 24px; border-radius: 6px; color: var(--faint); flex: none; font-size: 11px; }
+.rulerm:hover { background: var(--hover); color: var(--danger); }
+/* yazı boyutu ayarı */
+.chat-inner { zoom: var(--chat-zoom, 1); }
+.composer textarea { font-size: calc(14.5px * var(--chat-zoom, 1)); }

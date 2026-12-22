@@ -54,7 +54,7 @@ function buildEnv(account) {
 }
 
 // Kısa ömürlü komut (auth status / logout): çıktıyı toplar.
-function runOnce(account, args, timeoutMs = 20000) {
+function runOnce(account, args, timeoutMs = 20000, cwd) {
   return new Promise((resolve) => {
     const cmd = claudeCommand();
     if (!cmd) return resolve({ code: -1, out: '', error: 'claude komutu bulunamadı' });
@@ -62,7 +62,7 @@ function runOnce(account, args, timeoutMs = 20000) {
     let done = false;
     const finish = (code) => { if (!done) { done = true; resolve({ code, out }); } };
     let p;
-    try { p = spawn(cmd.file, [...cmd.pre, ...args], { env: buildEnv(account), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); }
+    try { p = spawn(cmd.file, [...cmd.pre, ...args], { env: buildEnv(account), cwd: cwd || undefined, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); }
     catch (e) { return resolve({ code: -1, out: '', error: e.message }); }
     p.stdout.on('data', (d) => { out += d; });
     p.stderr.on('data', (d) => { out += d; });
@@ -335,6 +335,8 @@ class Chat {
         five_hour: pick(rl.five_hour), seven_day: pick(rl.seven_day),
         seven_day_opus: pick(rl.seven_day_opus), seven_day_sonnet: pick(rl.seven_day_sonnet),
         extra: rl.extra_usage ? { enabled: !!rl.extra_usage.is_enabled, utilization: rl.extra_usage.utilization, used: rl.extra_usage.used_credits, limit: rl.extra_usage.monthly_limit, currency: rl.extra_usage.currency } : null,
+        // Bu sohbetin kendi kullanımı (sağ paneldeki "Bu sohbet").
+        session: r.session ? { duration_ms: r.session.total_duration_ms || 0, api_ms: r.session.total_api_duration_ms || 0, added: r.session.total_lines_added || 0, removed: r.session.total_lines_removed || 0, models: r.session.model_usage || {} } : null,
       };
     } catch (e) { return { ok: false, error: e.message }; }
   }
@@ -344,7 +346,7 @@ class Chat {
     if (!this.proc) return [];
     try {
       const r = await this.request({ subtype: 'mcp_status' }, 15000);
-      return (r.mcpServers || []).map((x) => ({ name: String(x.name || ''), status: String(x.status || ''), tools: Array.isArray(x.tools) ? x.tools.length : 0 }));
+      return (r.mcpServers || []).map((x) => ({ name: String(x.name || ''), status: String(x.status || ''), tools: Array.isArray(x.tools) ? x.tools.length : 0, scope: String(x.scope || ''), kind: String((x.config && x.config.type) || x.transport || '') }));
     } catch { return []; }
   }
 

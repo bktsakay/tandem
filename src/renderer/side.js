@@ -167,16 +167,7 @@ async function addAccount() {
   if (!A.auth[r.id].loggedIn) openLogin(r.id);
 }
 
-// Sol üstteki ayarlar menüsü: bildirimler ve dil.
-function settingsMenu(anchor) {
-  openMenu(anchor, [
-    { label: T('Bildirimler'), sub: T('İş bitince ya da izin beklenince haber ver'), checked: A.settings.notify, onClick: () => requestNotify(!A.settings.notify) },
-    'hr',
-    { head: T('Dil') },
-    { label: 'Türkçe', checked: A.settings.lang === 'tr', onClick: () => setLang('tr') },
-    { label: 'English', checked: A.settings.lang === 'en', onClick: () => setLang('en') },
-  ]);
-}
+// Dil değişince sayfa yeniden yüklenir.
 async function setLang(lang) {
   if (lang === A.settings.lang) return;
   await ikili.saveSettings({ lang });

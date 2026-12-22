@@ -16,6 +16,7 @@ const { WebSocketServer } = require('ws');
 const { Chat, claudeCommand, buildEnv, runOnce } = require('./claude');
 const project = require('./project');
 const terminal = require('./terminal');
+const createSettingsApi = require('./settingsapi');
 
 const HOME = os.homedir();
 const ROOT = path.join(__dirname, '..');
@@ -66,7 +67,11 @@ function loadStore() {
   store.sessions = (Array.isArray(raw.sessions) ? raw.sessions : []).filter((x) => x && ACCOUNTS[x.account] && typeof x.cwd === 'string' && /^[a-f0-9]{10}$/.test(x.sid));
   store.active = raw.active || null;
   store.recents = Array.isArray(raw.recents) ? raw.recents : [];
-  store.settings = { lang: raw.settings && raw.settings.lang === 'en' ? 'en' : 'tr', notify: !!(raw.settings && raw.settings.notify), account: raw.settings && ACCOUNTS[raw.settings.account] ? raw.settings.account : null };
+  const rs = raw.settings || {};
+  store.settings = {
+    lang: rs.lang === 'en' ? 'en' : 'tr', notify: !!rs.notify, account: ACCOUNTS[rs.account] ? rs.account : null,
+    sendKey: rs.sendKey === 'ctrlEnter' ? 'ctrlEnter' : 'enter', zoom: [90, 100, 110, 125].includes(rs.zoom) ? rs.zoom : 100, confirmClose: rs.confirmClose !== false,
+  };
 }
 function saveStore() {
   try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(STORE_FILE, JSON.stringify(store, null, 2)); }
@@ -147,6 +152,9 @@ function dropChat(sid) {
   const c = chats.get(sid);
   if (c) { c.stop(); chats.delete(sid); }
 }
+const settingsApi = createSettingsApi({
+  accounts: () => ACCOUNTS, findSession, chats, dropChat: (sid) => dropChat(sid), openWithShell: (t) => openWithShell(t), runOnce,
+});
 function stopAccountChats(accountId) {
   for (const s of store.sessions) if (s.account === accountId) dropChat(s.sid);
   push({ t: 'reset-account', account: accountId });
@@ -445,6 +453,9 @@ async function api(p, body) {
       if (body.lang === 'tr' || body.lang === 'en') store.settings.lang = body.lang;
       if (typeof body.notify === 'boolean') store.settings.notify = body.notify;
       if (typeof body.account === 'string' && ACCOUNTS[body.account]) store.settings.account = body.account;
+      if (body.sendKey === 'enter' || body.sendKey === 'ctrlEnter') store.settings.sendKey = body.sendKey;
+      if ([90, 100, 110, 125].includes(body.zoom)) store.settings.zoom = body.zoom;
+      if (typeof body.confirmClose === 'boolean') store.settings.confirmClose = body.confirmClose;
       saveStore();
       return { ok: true, settings: store.settings };
     }
@@ -517,7 +528,7 @@ async function api(p, body) {
       stopAccountChats(String(body.account));
       return { ok: r.code === 0, error: r.code === 0 ? undefined : (r.out.trim().slice(-300) || 'Çıkış yapılamadı') };
     }
-    default: return null;
+    default: { const r = await settingsApi.post(p, body); return r === undefined ? null : r; }
   }
 }
 
@@ -582,6 +593,7 @@ async function handle(req, res) {
       if (p === '/api/context') { const c = chats.get(url.searchParams.get('sid') || ''); return json(res, 200, c ? await c.contextUsage() : { ok: false }); }
       if (p === '/api/usage') return json(res, 200, await accountUsage(url.searchParams.get('account') || ''));
       if (p === '/api/auth/status') return json(res, 200, await authStatus(url.searchParams.get('account') || ''));
+      { const g = await settingsApi.get(p, url.searchParams); if (g !== undefined) return json(res, 200, g); }
       if (p === '/api/tmp') { // gönderilmiş görsellerin önizlemesi (yalnız kendi geçici klasörümüz)
         const f = url.searchParams.get('f') || '';
         if (!inTmp(f) || !/\.png$/i.test(f)) { res.writeHead(404); res.end(); return; }

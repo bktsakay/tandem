@@ -51,7 +51,7 @@ function createSession(meta) {
       for (const t of s.tasks.values()) if (t.status === 'run') t.status = 'ok';
       syncRunChip(s);
       if (replay) return;
-      refreshGit(s); refreshContext(s); refreshUsage(s.account);
+      refreshGit(s); refreshContext(s); refreshUsage(s.account); refreshSessionUsage(s);
       if (!s.limitShown) notify(s, T('Claude işi bitirdi'), sessName(s) + ' · ' + A.accounts[s.account].label);
     },
     onRateLimit: (info) => onRateLimit(s, info),
@@ -87,7 +87,7 @@ async function closeSession(s) {
 
 function clearSessionView(s) {
   s.st = { ...s.st, running: false, busy: false, rc: { state: 'off', url: '', detail: '' }, perms: [] };
-  s.files = []; s.tasks.clear(); s.ctxUse = null; s.limitShown = false;
+  s.files = []; s.tasks.clear(); s.ctxUse = null; s.sessUse = null; s.limitShown = false;
   syncRunChip(s);
   s.view.clear();
   s.opened = false;
@@ -240,6 +240,13 @@ async function exportConversation(s) {
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   toast(T('Sohbet İndirilenler klasörüne kaydedildi.'));
+}
+
+// Bu sohbetin kendi kullanımı (süre, satırlar, belirteçler).
+async function refreshSessionUsage(s) {
+  const r = await ikili.sessionUsage(s.sid).catch(() => null);
+  s.sessUse = r && r.ok ? r.session : s.sessUse || null;
+  if (s.sid === A.activeSid) renderCtx();
 }
 
 async function refreshContext(s) {

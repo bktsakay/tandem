@@ -83,12 +83,21 @@ Elle kurmak istersen: `npm install`, `npm run pencere`, sonra `npm run kisayol`.
 - **Terminal bölmesi:** başlıktaki düğme ya da `Ctrl+J`; oturumun klasöründe, o hesabın ayarlarıyla bir PowerShell açar.
 - **Görsel gönderme:** kutuya `Ctrl+V` ile yapıştır, sürükle-bırak ya da `+` düğmesi. Görsel geçici klasöre
   (`%TEMP%\claude-ikili`) PNG olarak kaydedilir, önizlemesi çıkar ve iletinin içine gömülür.
-- **Ortam paneli (sağ):** klasör, git dalı, hesap, talimatlar (`CLAUDE.md`), bellek, bağlam doluluğu,
+- **Ortam paneli (sağ):** klasör, git dalı, hesap, talimatlar (`CLAUDE.md`), bellek, bağlam doluluğu, bu sohbetin
+  kullanımı (Claude'un çalışma süresi, yazılan satırlar, belirteçler),
   **Remote Control** anahtarı, bağlı bağdaştırıcılar (MCP), bu sohbette
   yazılan dosyalar (tıklayınca **farkı** açılır), git değişiklik sayısı (tıklayınca değişen tüm dosyalar listelenir) ve arka plan görevleri (tıklayınca
   alt ajanın yazışması açılır).
-- **Bildirimler:** ⚙ menüsünden açılır. Pencere arkadayken iş bitince ya da izin beklenince Windows bildirimi gelir.
-- **Dil:** ⚙ menüsünden Türkçe / English.
+- **Ayarlar (⚙):** dört bölümlü bir pencere.
+  - **Genel:** dil (Türkçe / English), yazı boyutu, gönderme tuşu (Enter ya da Ctrl+Enter), bildirimler,
+    Claude çalışırken kapatmadan önce sorma ve hesap listesi.
+  - **Claude Code:** hesabın `settings.json` dosyasındaki varsayılan model, efor, izin kipi, güncelleme kanalı ve
+    sohbet kayıtlarının saklanma süresi. Yalnız bu anahtarlar değiştirilir, dosyanın geri kalanına dokunulmaz ve ilk
+    değişiklikten önce `settings.json.duo-yedek` adıyla yedek alınır.
+  - **İzin kuralları:** hesap ve proje kapsamındaki izin ver / reddet / sor kurallarını listeler, arar, ekler, kaldırır
+    ("Hep izin ver" dediklerin burada görünür).
+  - **Bağdaştırıcılar:** bağlı MCP sunucularını gösterir; `claude mcp add` / `remove` ile ekler ve kaldırır.
+- **Bildirimler:** pencere arkadayken iş bitince ya da izin beklenince Windows bildirimi gelir.
 
 ## Bilinmesi gerekenler
 
@@ -125,6 +134,7 @@ npm start
 | `src/renderer/ctx.js` | Sağ panel, görev ve fark ayrıntısı |
 | `src/renderer/dialogs.js` | Giriş, klasör, kullanım ve sohbetler pencereleri |
 | `src/terminal.js`, `src/renderer/term.js` | Terminal bölmesi |
+| `src/ccsettings.js`, `src/settingsapi.js`, `src/renderer/settings.js` | Ayarlar: Claude Code ayar dosyaları, izin kuralları, bağdaştırıcılar |
 | `src/renderer/chat.js`, `md.js` | Sohbet görünümü ve Markdown çizici |
 | `src/renderer/i18n.js` | İngilizce karşılıklar |
 | `scripts/` | Pencere (WebView2), masaüstü kısayolu ve Windows klasör penceresi betikleri |
