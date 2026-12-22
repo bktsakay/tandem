@@ -135,6 +135,13 @@ const EN = {
   'Hesabın bu bilgisayardaki eski sohbetleri proje gruplarının altında listelenir': 'The account\'s earlier conversations on this computer are listed under their project groups',
   'Başka hesaba ait ya da sahibi belirsiz {0} sohbeti de göster': 'Also show {0} conversations that belong to another account or have no recorded owner',
   'başka hesap': 'another account', 'sahibi belirsiz': 'owner unknown',
+  'Sohbet uzun olduğu için yalnız son bölümü gösteriliyor. Claude kaldığı yerden devam eder.': 'This conversation is long, so only the last part is shown. Claude continues where it left off.',
+  'Aç': 'Open', 'Listeden kaldır': 'Remove from list', 'Klasör seçenekleri': 'Folder options', 'Klasörü aç': 'Open folder', 'Klasörü listeden kaldır': 'Remove folder from list',
+  'Bu klasördeki {0} oturum silinecek ve eski sohbetleri gizlenecek': '{0} session(s) in this folder will be deleted and its earlier conversations hidden',
+  'Evet, kaldır': 'Yes, remove', 'Sohbet kayıtları Claude Code\'da durur': 'The conversation records stay in Claude Code',
+  'Eski sohbetleri gizlenir; kayıtlar Claude Code\'da durur': 'Its earlier conversations are hidden; the records stay in Claude Code',
+  'Başka hesaba ait {0} sohbet listeden kaldırıldı.': 'Removed {0} conversation(s) that belong to another account from the list.',
+  'Gizlenen sohbetler ve klasörler': 'Hidden conversations and folders', 'Sol çubuktan kaldırdığın {0} öğe': '{0} item(s) you removed from the sidebar', 'Geri getir': 'Restore',
   // dosya görünümü
   'Yolu kopyala': 'Copy path', 'Yol kopyalandı.': 'Path copied.', 'Son kayda göre değişiklikler': 'Changes since the last commit',
   'Dosyanın tamamı': 'Whole file', '{0} satır': '{0} lines',

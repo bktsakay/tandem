@@ -93,6 +93,7 @@ Elle kurmak istersen: `npm install`, `npm run pencere`, sonra `npm run kisayol`.
   Aynı ayar klasörünü başka bir hesap da kullandıysa (örneğin Claude masaüstü uygulaması başka hesapla açıkken) yalnız yuvaya
   girişli hesabın sohbetleri listelenir; diğerleri pencerede bir onay kutusuyla gösterilebilir.
 - **Proje grupları:** sol çubukta oturumlar klasör adının altında toplanır; başlıktaki `+` aynı klasörde yeni oturum açar.
+  Klasör başlığını sürükleyerek sırayı değiştirir, "⋯" ya da sağ tık ile klasörü listeden kaldırırsın (Ayarlar › Genel'den geri getirilir).
   Çalışan oturumda kıvılcım, yanıt bekleyende sarı rozet görünür. Oturumu "Sabitlenmiş" bölümüne sürükleyerek sabitler ve sıralarsın.
 - **Yan yana görünüm (Ctrl+\\):** iki oturum aynı anda görünür; tıkladığın bölme etkin olur.
 - **Komut paleti (Ctrl+K):** oturumları ve tüm eylemleri tek yerden arar. Kısayol listesi: Ctrl+/.

@@ -78,7 +78,9 @@ async function newSession(account, cwd, draft) {
 }
 
 async function closeSession(s) {
-  await ikili.close(s.sid);
+  const closed = await ikili.close(s.sid).catch(() => null);
+  // Silinen oturumun sohbeti soldaki eski sohbetler arasında yeniden belirmesin (kayıt Claude Code'da durur).
+  if (closed && closed.claudeId) lsAdd('duo.hiddenConvs', closed.claudeId);
   dropDraft(s);
   if (s.xterm) s.xterm.dispose();
   for (const f of s.atts) if (f.url && f.url.startsWith('blob:')) URL.revokeObjectURL(f.url);

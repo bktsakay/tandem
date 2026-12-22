@@ -229,8 +229,14 @@ async function listConversations(configDir, cwd) {
 function loadConversation(configDir, cwd, id, slimToolResults) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const file = path.join(projectDir(configDir, cwd), id + '.jsonl');
-  let raw;
-  try { if (fs.statSync(file).size > 60 * 1024 * 1024) return []; raw = fs.readFileSync(file, 'utf8'); } catch { return null; }
+  // Çok büyük kayıtlarda (yüzlerce MB olabilir) yalnız son bölüm okunur; ilk yarım satır atılır.
+  const MAX_LOAD = 40 * 1024 * 1024;
+  let raw; let cut = false;
+  try {
+    const size = fs.statSync(file).size;
+    if (size > MAX_LOAD) { raw = readChunk(file, size - MAX_LOAD, MAX_LOAD); raw = raw.slice(raw.indexOf('\n') + 1); cut = true; }
+    else raw = fs.readFileSync(file, 'utf8');
+  } catch { return null; }
   const out = [];
   for (const line of raw.split('\n')) {
     if (!line || (!line.includes('"type":"user"') && !line.includes('"type":"assistant"'))) continue;
@@ -248,7 +254,10 @@ function loadConversation(configDir, cwd, id, slimToolResults) {
       if (content.length) out.push({ type: 'assistant', message: { role: 'assistant', content } });
     }
   }
-  return out.slice(-3000);
+  const list = out.slice(-3000);
+  // Baştaki bölüm gösterilmiyorsa sohbetin üstüne bir not düşülür (Claude yine de sohbetin tamamından devam eder).
+  if (cut || out.length > 3000) list.unshift({ type: 'ikili_note', code: 'tail' });
+  return list;
 }
 
 // Değişen dosyalar (sağ paneldeki "Değişiklikler" görünümü): izlenen dosyalardaki fark + izlenmeyen yeni dosyalar.

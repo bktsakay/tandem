@@ -1,5 +1,5 @@
 'use strict';
-/* global A, $, el, btn, T, icon, toast, baseName, locale, ikili, activate, newSession, resumeConversation, updateSession, refreshCodeConvs, ownConv, fmtAgo */
+/* global A, $, el, btn, T, icon, toast, baseName, locale, ikili, activate, newSession, resumeConversation, updateSession, refreshCodeConvs, ownConv, lsAdd, fmtAgo */
 // Claude Code sohbetleri: hesabın bu bilgisayardaki tüm eski sohbetleri (her klasörden). Bir sohbete tıklayınca
 // o klasörde yeni bir oturum açılır ve sohbet kaldığı yerden sürer. Kayıtlar Claude Code'un kendi dosyalarından okunur.
 
@@ -41,6 +41,8 @@ function renderAllConversations() {
 async function openOldConversation(c, aid) {
   closeAllConversations();
   if (c.openSid && A.sess.has(c.openSid)) { activate(c.openSid); return; }
+  // Başka hesaba ait bir sohbet pencereden bilerek açıldıysa kendiliğinden kaldırılmaz; gizlenmiş bir sohbet yeniden açılabilir.
+  if (c.own === 'no') lsAdd('duo.allowForeign', c.id);
   const s = await newSession(aid, c.cwd);
   if (s) {
     await resumeConversation(s, c.id);

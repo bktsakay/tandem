@@ -290,6 +290,7 @@
 
     function handle(m, replay) {
       if (m.type === 'ikili_user') { addUser(m.text, m.files, m.images, m.uuid, m.ts); return; }
+      if (m.type === 'ikili_note') { add(el('div', 'divider', T('Sohbet uzun olduğu için yalnız son bölümü gösteriliyor. Claude kaldığı yerden devam eder.'))); return; }
       if (m.type === 'rate_limit_event') { if (!replay && hooks.onRateLimit) hooks.onRateLimit(m.rate_limit_info || {}); return; }
       if (m.parent_tool_use_id) { if (hooks.onSub) hooks.onSub(m.parent_tool_use_id, m); return; } // alt ajan yazışmaları sağ panelde
       if (m.type === 'stream_event') {

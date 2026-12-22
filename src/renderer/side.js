@@ -1,5 +1,5 @@
 'use strict';
-/* global A, $, el, btn, T, toast, icon, sessName, baseName, sparkSvg, newSession, updateSession, openOldConversation, openMenu, askText, ikili, usagePeak, fmtReset, sessionMenu,
+/* global A, $, el, btn, T, toast, icon, sessName, baseName, sparkSvg, newSession, updateSession, openOldConversation, closeSession, openMenu, askText, ikili, usagePeak, fmtReset, sessionMenu,
    activate, deactivate, ensureOpen, openLogin, openUsage, syncAll, requestNotify, notifyRaw */
 // Sol çubuk: tek oturum listesi (en son kullanılan üstte, hesap rengi noktayla),
 // en altta tek satırlık hesap seçici (giriş, kullanım, hesap yönetimi).
@@ -31,10 +31,16 @@ function sessionRow(s, n) {
   return row;
 }
 
+// Bu bilgisayarda saklanan küçük listeler (gizlenen sohbetler ve klasörler, klasör sırası).
+function lsList(key) { try { const v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } }
+function lsAdd(key, value) { const l = lsList(key).filter((x) => x !== value); l.push(value); try { localStorage.setItem(key, JSON.stringify(l.slice(-3000))); } catch { /* geç */ } }
+function lsClear(key) { try { localStorage.removeItem(key); } catch { /* geç */ } }
+
 // ---------- sürükleyerek sabitleme ve sıralama ----------
 let dragSid = null;
+let dragProj = null; // sürüklenen proje grubunun anahtarı
 function pinOrder() { try { return JSON.parse(localStorage.getItem('duo.pinorder') || '[]'); } catch { return []; } }
-function clearDropMarks() { for (const x of document.querySelectorAll('#groups .dropbefore, #groups .dropafter, #groups .droptarget')) x.classList.remove('dropbefore', 'dropafter', 'droptarget'); }
+function clearDropMarks() { for (const x of document.querySelectorAll('#groups .dropbefore, #groups .dropafter, #groups .droptarget, #groups .gdropbefore, #groups .gdropafter')) x.classList.remove('dropbefore', 'dropafter', 'droptarget', 'gdropbefore', 'gdropafter'); }
 // Bir bölüm bırakma hedefi olur: "pin" bölümüne bırakılan oturum sabitlenir (bırakıldığı sıraya), diğerlerine bırakılan sabitlemeden çıkar.
 function wireDropZone(g, key) {
   const target = (ev) => {
@@ -43,7 +49,16 @@ function wireDropZone(g, key) {
     const r = row.getBoundingClientRect();
     return { row, after: ev.clientY > r.top + r.height / 2 };
   };
+  // Proje grubu başka bir grubun üstüne ya da altına bırakılarak sıralanır.
+  const projSide = (ev) => { const r = g.getBoundingClientRect(); return ev.clientY > r.top + Math.min(r.height / 2, 60); };
   g.addEventListener('dragover', (ev) => {
+    if (dragProj) {
+      if (!key.startsWith('p:') || key === dragProj) return;
+      ev.preventDefault(); ev.dataTransfer.dropEffect = 'move';
+      clearDropMarks();
+      g.classList.add(projSide(ev) ? 'gdropafter' : 'gdropbefore');
+      return;
+    }
     const s = A.sess.get(dragSid);
     if (!s || s.archived || (key !== 'pin' && !s.pinned)) return;
     ev.preventDefault(); ev.dataTransfer.dropEffect = 'move';
@@ -53,6 +68,19 @@ function wireDropZone(g, key) {
   });
   g.addEventListener('dragleave', (ev) => { if (!g.contains(ev.relatedTarget)) clearDropMarks(); });
   g.addEventListener('drop', async (ev) => {
+    if (dragProj) {
+      if (!key.startsWith('p:') || key === dragProj) return;
+      ev.preventDefault();
+      const after = projSide(ev);
+      clearDropMarks();
+      // Ekrandaki sıra alınır, sürüklenen grup hedefin önüne ya da arkasına konur ve sıra saklanır.
+      const order = [...document.querySelectorAll('#groups .group[data-key^="p:"]')].map((x) => x.dataset.key).filter((k) => k !== dragProj);
+      order.splice(order.indexOf(key) + (after ? 1 : 0), 0, dragProj);
+      try { localStorage.setItem('duo.projorder', JSON.stringify(order)); } catch { /* geç */ }
+      dragProj = null;
+      renderSide();
+      return;
+    }
     const s = A.sess.get(dragSid);
     if (!s) return;
     ev.preventDefault();
@@ -84,7 +112,44 @@ async function refreshCodeConvs(aid, force) {
   const r = await ikili.allConversations(aid).catch(() => null);
   // Aynı ayar klasörünü başka bir hesap da kullanmış olabilir (ör. Claude masaüstü uygulaması başka hesapla açıkken).
   // Sol çubukta yalnız bu yuvaya girişli hesabın sohbetleri gösterilir; sahibi belirsiz olanlar pencereden açılabilir.
-  if (r && r.ok) { A.codeConvs[aid] = r.items.filter((c) => ownConv(r, c)); if (aid === A.current) renderSide(); }
+  if (r && r.ok) {
+    A.codeConvs[aid] = r.items.filter((c) => ownConv(r, c));
+    if (aid === A.current) renderSide();
+    if (r.known) dropForeignSessions(r.items);
+  }
+}
+// Klasör (proje grubu) menüsü: yeni oturum, klasörü listeden kaldırma.
+function projectMenu(anchor, key, cwd, sessions) {
+  const hide = async () => {
+    for (const s of sessions) await closeSession(s);
+    lsAdd('duo.hiddenProjects', key.slice(2));
+    renderSide();
+  };
+  openMenu(anchor, [
+    { label: T('Bu klasörde yeni oturum'), onClick: () => newSession(A.current, cwd) },
+    { label: T('Klasörü aç'), onClick: () => ikili.openFolder(cwd) },
+    'hr',
+    sessions.length
+      ? { label: T('Klasörü listeden kaldır'), danger: true, submenu: () => [
+        { head: T('Bu klasördeki {0} oturum silinecek ve eski sohbetleri gizlenecek', sessions.length) },
+        { label: T('Evet, kaldır'), sub: T('Sohbet kayıtları Claude Code\'da durur'), danger: true, onClick: hide },
+        { label: T('Vazgeç'), onClick: () => {} },
+      ] }
+      : { label: T('Klasörü listeden kaldır'), sub: T('Eski sohbetleri gizlenir; kayıtlar Claude Code\'da durur'), onClick: hide },
+  ]);
+}
+// Başka hesabın sohbetine bağlı kalmış oturumlar (ör. hesap ayrımı eklenmeden önce açılmış) listeden kaldırılır.
+// Pencereden bilerek açılanlara dokunulmaz.
+async function dropForeignSessions(items) {
+  const allowed = new Set(lsList('duo.allowForeign'));
+  let n = 0;
+  for (const c of items) {
+    const s = c.openSid && A.sess.get(c.openSid);
+    if (!s || c.own !== 'no' || allowed.has(c.id) || s.st.busy) continue;
+    await closeSession(s);
+    n++;
+  }
+  if (n) toast(T('Başka hesaba ait {0} sohbet listeden kaldırıldı.', n));
 }
 const ownConv = (r, c) => !r.known || c.own === 'yes' || c.own === 'cli';
 const shortAgo = (ms) => {
@@ -97,6 +162,13 @@ function codeRow(c) {
   const row = btn('srow old', null, () => openOldConversation(c, A.current));
   row.title = `${c.title}\n${c.cwd}\n${T('Claude Code sohbeti: tıklayınca burada açılır')}`;
   row.append(el('span', 'adot hollow'), el('span', 'nm', c.title), el('span', 'when', shortAgo(c.mtime)));
+  row.addEventListener('contextmenu', (ev) => {
+    ev.preventDefault();
+    openMenu({ x: ev.clientX, y: ev.clientY }, [
+      { label: T('Aç'), onClick: () => openOldConversation(c, A.current) },
+      { label: T('Listeden kaldır'), sub: T('Sohbet kaydı Claude Code\'da durur'), onClick: () => { lsAdd('duo.hiddenConvs', c.id); renderSide(); } },
+    ]);
+  });
   return row;
 }
 const projKey = (cwd) => cwd.replace(/[\\/]+$/, '').toLowerCase();
@@ -105,7 +177,8 @@ function renderSide() {
   const box = $('#groups');
   box.textContent = '';
   A.order = [];
-  const convs = (A.settings.showCodeConvs === false ? [] : (A.codeConvs[A.current] || [])).filter((c) => !c.openSid && c.exists);
+  const hiddenConvs = new Set(lsList('duo.hiddenConvs')); const hiddenProj = new Set(lsList('duo.hiddenProjects'));
+  const convs = (A.settings.showCodeConvs === false ? [] : (A.codeConvs[A.current] || [])).filter((c) => !c.openSid && c.exists && !hiddenConvs.has(c.id) && !hiddenProj.has(projKey(c.cwd)));
   // Arama: ad ya da klasörde geçen oturumlar (tüm hesaplardan) ve seçili hesabın eski sohbetleri.
   const q = A.query.trim().toLocaleLowerCase('tr');
   if (q) {
@@ -133,22 +206,34 @@ function renderSide() {
     const codeOnly = !list.length;
     const closed = codeOnly ? !A.openGroups.has(key) : A.closedGroups.has(key);
     const g = el('div', 'group' + (closed ? ' closed' : ''));
+    g.dataset.key = key;
     wireDropZone(g, key);
     const head = el('div', 'ghead');
-    const tg = btn('gtoggle', null, () => {
+    const toggle = () => {
       const set = codeOnly ? A.openGroups : A.closedGroups;
       if (set.has(key)) set.delete(key); else set.add(key);
       renderSide();
-    });
+    };
+    const tg = btn('gtoggle', null, (ev) => { ev.stopPropagation(); toggle(); });
     tg.setAttribute('aria-expanded', String(!closed));
     tg.append(title, icon('chev'));
     if (opts.title) tg.title = opts.title;
-    head.append(tg);
+    head.append(tg, el('span', 'grow'));
+    // Başlığın tamamı tıklanabilir: adın yanındaki boşluk da grubu açıp kapatır.
+    head.addEventListener('click', toggle);
     if (opts.cwd) {
-      // Proje başlığındaki "+": aynı klasörde yeni oturum.
-      const add = btn('add', null, () => newSession(A.current, opts.cwd));
+      // Proje grubu: başlığından tutup sürükleyerek sıralanır.
+      head.draggable = true;
+      head.addEventListener('dragstart', (ev) => { dragProj = key; ev.dataTransfer.setData('text/x-project', key); ev.dataTransfer.effectAllowed = 'move'; g.classList.add('dragging'); });
+      head.addEventListener('dragend', () => { dragProj = null; g.classList.remove('dragging'); clearDropMarks(); });
+      const menu = (anchor) => projectMenu(anchor, key, opts.cwd, list);
+      head.addEventListener('contextmenu', (ev) => { ev.preventDefault(); ev.stopPropagation(); menu({ x: ev.clientX, y: ev.clientY }); });
+      const more = btn('add', null, (ev) => { ev.stopPropagation(); menu(more); });
+      more.append(icon('dots')); more.title = T('Klasör seçenekleri'); more.setAttribute('aria-label', T('Klasör seçenekleri'));
+      // Başlıktaki "+": aynı klasörde yeni oturum.
+      const add = btn('add', null, (ev) => { ev.stopPropagation(); newSession(A.current, opts.cwd); });
       add.append(icon('plus')); add.title = T('Bu klasörde yeni oturum'); add.setAttribute('aria-label', T('Bu klasörde yeni oturum'));
-      head.append(el('span', 'grow'), add);
+      head.append(more, add);
     }
     g.append(head);
     for (const s of list) { A.order.push(s.sid); g.append(sessionRow(s, A.order.length)); }
@@ -177,7 +262,14 @@ function renderSide() {
     const group = (cwd) => { const key = projKey(cwd); if (!groups.has(key)) groups.set(key, { cwd, list: [], old: [], last: 0 }); return groups.get(key); };
     for (const s of rest) { const g = group(s.cwd); g.list.push(s); g.last = Math.max(g.last, s.lastUsed || 0); }
     for (const c of convs) { const g = group(c.cwd); g.old.push(c); g.last = Math.max(g.last, c.mtime || 0); }
-    const sorted = [...groups.entries()].sort((a, b) => (b[1].list.length > 0) - (a[1].list.length > 0) || b[1].last - a[1].last);
+    // Elle verilen sıra (sürükleyerek) korunur; sırası olmayan yeni gruplar en üste, en son çalışılan başa gelir.
+    const porder = lsList('duo.projorder');
+    const prank = (key) => porder.indexOf('p:' + key);
+    const sorted = [...groups.entries()].sort((a, b) => {
+      const ra = prank(a[0]); const rb = prank(b[0]);
+      if (ra !== -1 || rb !== -1) return ra === -1 ? -1 : (rb === -1 ? 1 : ra - rb);
+      return (b[1].list.length > 0) - (a[1].list.length > 0) || b[1].last - a[1].last;
+    });
     for (const [key, gr] of sorted) section('p:' + key, baseName(gr.cwd), gr.list, { title: gr.cwd, cwd: gr.cwd, old: gr.old });
   }
   if (!all.length && !convs.length) box.append(el('div', 'gempty', T('Oturum yok')));

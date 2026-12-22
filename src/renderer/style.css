@@ -652,3 +652,11 @@ body.split .pane:not(.active) .panehead { background: var(--tint-1); }
 .histothers { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 16px 0; color: var(--muted); font-size: 12.5px; cursor: pointer; }
 .histothers[hidden] { display: none; }
 .histothers input { accent-color: var(--a1); }
+
+/* ---------- klasör (proje grubu) başlığı: tamamı tıklanır, sürüklenir ---------- */
+.ghead { cursor: pointer; border-radius: 6px; }
+.ghead:hover { background: var(--tint-1); }
+.ghead .add { cursor: pointer; }
+.group.dragging { opacity: .45; }
+.group.gdropbefore { box-shadow: 0 -2px 0 var(--blue); }
+.group.gdropafter { box-shadow: 0 2px 0 var(--blue); }

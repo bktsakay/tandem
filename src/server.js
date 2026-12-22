@@ -351,13 +351,14 @@ async function api(p, body) {
     case '/api/term/stop': { terminal.stop(sid); return { ok: true }; }
     case '/api/rewind': { const c = chats.get(sid); return c ? c.rewind(String(body.uuid || ''), !!body.dry) : { ok: false, error: 'Claude çalışmıyor; önce bir ileti gönder.' }; }
     case '/api/close': {
+      const closing = findSession(sid);
       terminal.stop(sid);
       dropChat(sid);
       clearHist(sid);
       store.sessions = store.sessions.filter((x) => x.sid !== sid);
       if (store.active === sid) store.active = null;
       saveStore();
-      return { ok: true };
+      return { ok: true, claudeId: (closing && closing.claudeId) || null };
     }
     case '/api/active': { if (findSession(sid)) { store.active = sid; saveStore(); } return { ok: true }; }
     case '/api/send': {
@@ -579,7 +580,20 @@ async function handle(req, res) {
       }
       if (p === '/api/ls') return json(res, 200, listDir(url.searchParams.get('dir') || ''));
       if (p === '/api/recents') return json(res, 200, store.recents.filter(isDir));
-      if (p === '/api/history') return json(res, 200, findSession(url.searchParams.get('sid') || '') ? readHist(url.searchParams.get('sid')) : []);
+      if (p === '/api/history') {
+        const mt = findSession(url.searchParams.get('sid') || '');
+        if (!mt) return json(res, 200, []);
+        let entries = readHist(mt.sid);
+        // Eski bir sohbete bağlı ama geçmişi boş kalmış oturum (ör. kayıt çok büyük olduğu için yüklenememiş): kayıttan yeniden yüklenir.
+        if (!entries.length && mt.claudeId) {
+          const loaded = project.loadConversation(ACCOUNTS[mt.account].configDir, mt.cwd, mt.claudeId, slimToolResults);
+          if (loaded && loaded.length) {
+            try { fs.mkdirSync(HIST_DIR, { recursive: true }); fs.writeFileSync(histFile(mt.sid), loaded.map((e) => JSON.stringify(e)).join('\n') + '\n'); } catch { /* geç */ }
+            entries = loaded;
+          }
+        }
+        return json(res, 200, entries);
+      }
       if (p === '/api/git') { const mt = findSession(url.searchParams.get('sid') || ''); return json(res, 200, mt ? await project.gitInfo(mt.cwd) : {}); }
       if (p === '/api/conversations') {
         const mt = findSession(url.searchParams.get('sid') || '');
