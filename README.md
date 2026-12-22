@@ -65,9 +65,7 @@ Elle kurmak istersen: `npm install`, `npm run pencere`, sonra `npm run kisayol`.
   **Yeni oturum** seçili hesapla açılır.
 - **Kullanım ve sınırlar:** hesap menüsünden. Bir hesap %80 ve %95'i geçince bir kez uyarı gelir. 5 saatlik ve haftalık sınırın ne kadarının dolduğunu, ne kadar
   kaldığını ve ne zaman sıfırlanacağını gösterir (Claude Code'un kendi verisi).
-- **Sınır dolunca öbür hesaba geçiş:** bir hesabın sınırı dolduğunda sohbette bir kart çıkar; tek tıkla aynı
-  klasörde, en boş girişli hesapla yeni bir oturum açılır ve son iletin kutuya taşınır. Sohbet geçmişi hesaplar
-  arasında taşınmaz.
+- **Sınır dolunca:** sohbette sınırın dolduğunu ve ne zaman sıfırlanacağını söyleyen bir kart çıkar.
 - **Sohbet (orta):** yanıtlar akarak gelir. Art arda gelen araç çağrıları tek satırda toplanır
   ("2 dosya düzenlendi, 3 komut çalıştı"), tıklayınca açılır. İzin soruları "İzin ver / Hep izin ver / Reddet"
   kartı, Claude'un soruları seçenekli kart olarak görünür.
@@ -135,7 +133,7 @@ npm start
 | `src/claude.js` | `claude`'u sohbet kipinde (stream-json) çalıştırma, izin ve denetim iletileri |
 | `src/project.js` | Git özeti ve farkı, dosya arama, Claude Code'un eski sohbet kayıtlarını okuma |
 | `src/renderer/core.js` | Ortak durum, yardımcılar, simgeler, menü, dil |
-| `src/renderer/sessions.js` | Oturum yaşam döngüsü, sınır dolunca geçiş |
+| `src/renderer/sessions.js` | Oturum yaşam döngüsü, sınır kartı |
 | `src/renderer/composer.js` | Yazı kutusu, ekler, `/` ve `@` önerileri, model/efor/izin menüleri |
 | `src/renderer/side.js` | Sol çubuk, hesaplar, kullanım halkaları, ayarlar |
 | `src/renderer/ctx.js` | Sağ panel, görev ve fark ayrıntısı |
@@ -163,7 +161,7 @@ double-click `kur.cmd`, then open the **Claude Duo** shortcut on your desktop. S
 the ⚙ menu at the top left.
 
 **Features:** sessions per account and folder; returning to earlier conversations; usage and limits per account with
-reset times; one-click switch to another account when a limit is reached; streamed replies with grouped tool calls,
+reset times; streamed replies with grouped tool calls,
 permission and question cards; `/` command and `@` file suggestions; image paste and drag-and-drop; model, effort and
 permission mode pickers; Remote Control toggle; file diffs and subagent transcripts in the side panel; Windows
 notifications.

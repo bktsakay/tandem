@@ -287,21 +287,8 @@ async function activate(sid) {
   s.ta.focus();
 }
 
-// ---------- sınır dolunca öbür hesaba geçiş ----------
+// ---------- sınır dolunca: bilgi kartı ----------
 // Girişli diğer hesaplar, en boş olan önce.
-function otherAccounts(aid) {
-  return Object.keys(A.accounts)
-    .filter((id) => id !== aid && A.auth[id] && A.auth[id].loggedIn)
-    .map((id) => ({ id, peak: usagePeak(A.usage[id]) }))
-    .sort((a, b) => (a.peak ? a.peak.pct : 0) - (b.peak ? b.peak.pct : 0));
-}
-function switchAccount(s, targetId) {
-  // Aynı klasörde öbür hesapla yeni bir oturum açılır; son ileti kutuya taşınır.
-  // Sohbet geçmişi hesaplar arasında taşınmaz.
-  const same = [...A.sess.values()].find((x) => x.account === targetId && x.cwd.toLowerCase() === s.cwd.toLowerCase());
-  if (same) { activate(same.sid).then(() => { if (s.lastText && !same.ta.value) { same.ta.value = s.lastText; same.ta.dispatchEvent(new Event('input')); } }); return; }
-  newSession(targetId, s.cwd, s.lastText);
-}
 function onRateLimit(s, info) {
   const status = info && info.status;
   if (status === 'allowed_warning' && !s.warned) { s.warned = true; toast(T('{0}: kullanım sınırına yaklaşıyorsun.', A.accounts[s.account].label)); }
@@ -312,15 +299,7 @@ function onRateLimit(s, info) {
   const resets = info.resetsAt ? fmtReset(new Date(info.resetsAt * (info.resetsAt < 1e12 ? 1000 : 1)).toISOString()) : '';
   card.append(el('b', '', T('{0} kullanım sınırına ulaştı.', A.accounts[s.account].label)));
   if (resets) card.append(el('div', 'lsub', resets));
-  const others = otherAccounts(s.account);
-  const row = el('div', 'pbtns');
-  if (others.length) {
-    for (const o of others.slice(0, 3)) {
-      const label = T('{0} ile devam et', A.accounts[o.id].label) + (o.peak ? ` (%${o.peak.pct})` : '');
-      row.append(btn(o === others[0] ? 'primary' : 'ghost', label, () => switchAccount(s, o.id)));
-    }
-    card.append(el('div', 'lsub', T('Aynı klasörde yeni bir sohbet açılır; bu sohbetin geçmişi öbür hesaba taşınmaz.')), row);
-  } else card.append(el('div', 'lsub', T('Geçilecek girişli başka hesap yok. Sol alttan başka bir hesaba giriş yapabilirsin.')));
+  card.append(el('div', 'lsub', T('Sınır sıfırlanınca bu sohbete kaldığın yerden devam edebilirsin.')));
   s.view.addNode(card);
   notify(s, T('Kullanım sınırı doldu'), A.accounts[s.account].label);
 }

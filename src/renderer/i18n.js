@@ -27,6 +27,7 @@ const EN = {
   'Sayfa okunuyor': 'Reading a page', 'Yapılacaklar güncelleniyor': 'Updating to-dos', 'Beceri yükleniyor': 'Loading a skill',
   'Araç aranıyor': 'Searching tools',
   'Dal: {0}': 'Branch: {0}',
+  'Sınır sıfırlanınca bu sohbete kaldığın yerden devam edebilirsin.': 'You can pick this conversation up where you left off once the limit resets.',
   // dosya görünümü
   'Yolu kopyala': 'Copy path', 'Yol kopyalandı.': 'Path copied.', 'Son kayda göre değişiklikler': 'Changes since the last commit',
   'Dosyanın tamamı': 'Whole file', '{0} satır': '{0} lines',
@@ -186,9 +187,6 @@ const EN = {
   'Sohbet açılamadı': 'Could not open the conversation',
   '{0}: kullanım sınırına yaklaşıyorsun.': '{0}: you are approaching the usage limit.',
   '{0} kullanım sınırına ulaştı.': '{0} has reached its usage limit.',
-  '{0} ile devam et': 'Continue with {0}',
-  'Aynı klasörde yeni bir sohbet açılır; bu sohbetin geçmişi öbür hesaba taşınmaz.': 'A new conversation opens in the same folder; this conversation\'s history does not move to the other account.',
-  'Geçilecek girişli başka hesap yok. Sol alttan başka bir hesaba giriş yapabilirsin.': 'No other signed-in account to switch to. You can sign in to another account at the bottom left.',
   'Kullanım sınırı doldu': 'Usage limit reached',
   // sol çubuk
   '{0} için yeni oturum': 'New session for {0}',
