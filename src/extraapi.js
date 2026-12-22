@@ -8,7 +8,7 @@ const project = require('./project');
 const { findBrowser } = require('./shell');
 
 // claude.ai sayfaları (hesap başına ayrı tarayıcı penceresinde açılır).
-const WEB_PAGES = { home: 'https://claude.ai/', usage: 'https://claude.ai/settings/usage', billing: 'https://claude.ai/settings/billing', account: 'https://claude.ai/settings/account' };
+const WEB_PAGES = { chat: 'https://claude.ai/new', home: 'https://claude.ai/', usage: 'https://claude.ai/settings/usage', billing: 'https://claude.ai/settings/billing', account: 'https://claude.ai/settings/account' };
 const run = (file, args, cwd, timeout = 60000) => new Promise((resolve) => {
   execFile(file, args, { cwd, timeout, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (err, out, stderr) => resolve({ ok: !err, out: String(out || ''), error: err ? String(stderr || err.message).trim().split('\n').slice(0, 3).join(' ') : '' }));
 });
@@ -91,11 +91,18 @@ module.exports = function createExtraApi(ctx) {
       const id = String(body.account || '');
       if (!ctx.accounts()[id]) return { ok: false, error: 'Bilinmeyen hesap.' };
       const url = WEB_PAGES[body.page] || WEB_PAGES.home;
-      const browser = findBrowser();
+      // Sınama için: CLAUDE_IKILI_BROWSER_CMD verilirse tarayıcı yerine o komut çalışır.
+      const test = process.env.CLAUDE_IKILI_BROWSER_CMD ? JSON.parse(process.env.CLAUDE_IKILI_BROWSER_CMD) : null;
+      const browser = test ? test[0] : findBrowser();
       if (!browser) return { ok: false, error: 'Edge ya da Chrome bulunamadı.' };
       const profile = path.join(ctx.dataDir, 'tarayici', id);
       try { fs.mkdirSync(profile, { recursive: true }); } catch { /* geç */ }
-      spawn(browser, [`--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--new-window', url], { detached: true, stdio: 'ignore' }).unref();
+      const common = [`--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
+        // Bu profil yalnız claude.ai içindir: tarayıcı Windows hesabıyla kendiliğinden oturum açmasın, eşitlemesin.
+        '--disable-sync', '--disable-features=msImplicitSignin,msEdgeSyncConfirmation'];
+      // Sohbet: claude.ai'ın kendisi, adres çubuğu olmayan ayrı bir uygulama penceresinde (Code penceresinden bağımsız).
+      const args = body.page === 'chat' ? [...common, `--app=${url}`, '--window-size=1180,880'] : [...common, '--new-window', url];
+      spawn(browser, [...(test ? test.slice(1) : []), ...args], { detached: true, stdio: 'ignore' }).unref();
       return { ok: true };
     }
     if (p === '/api/git/revert') { // dosya görünümündeki "Dosyayı geri al"

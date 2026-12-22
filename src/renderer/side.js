@@ -333,6 +333,15 @@ function renderAccounts() {
   box.append(bar);
 }
 
+// Normal Claude sohbeti: claude.ai'ın kendisi, seçili hesaba özel ayrı bir pencerede açılır (Kod penceresinden bağımsız).
+// Giriş claude.ai'ın kendi sayfasında, hesap başına bir kez yapılır.
+async function openChatWindow(aid) {
+  const id = A.accounts[aid] ? aid : A.current;
+  const r = await ikili.accountWeb(id, 'chat');
+  if (!r.ok) { toast(r.error || T('Sohbet penceresi açılamadı')); return; }
+  toast(T('{0} için sohbet penceresi açılıyor…', A.accounts[id].label));
+}
+
 // Hesap değişince liste o hesabın oturumlarına döner ve en son kullanılanı açılır;
 // o hesabın oturumu yoksa karşılama ekranı gösterilir.
 function selectAccount(aid) {
@@ -364,6 +373,7 @@ function accountMenu(anchor) {
     items.push({ label: T('Kullanım ve sınırlar'), sub: T('Kalan kullanım ve sıfırlanma zamanı'), onClick: () => openUsage(aid) });
     // claude.ai sayfaları bu hesaba özel bir tarayıcı penceresinde açılır (her hesap kendi girişiyle).
     const web = (page) => async () => { const r = await ikili.accountWeb(aid, page); if (!r.ok) toast(r.error || T('Açılamadı')); };
+    items.push({ label: T('Claude sohbeti'), sub: T('claude.ai sohbeti, bu hesaba özel ayrı pencerede'), onClick: () => openChatWindow(aid) });
     items.push({ label: T('claude.ai\'da aç'), sub: T('Bu hesaba özel tarayıcı penceresi; ilk seferde bir kez giriş yaparsın'), submenu: () => [
       { label: T('Kullanım'), onClick: web('usage') },
       { label: T('Faturalandırma'), onClick: web('billing') },

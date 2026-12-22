@@ -19,6 +19,8 @@ function paletteItems() {
   }
   act(T('Yeni oturum'), '', () => startNewSession());
   act(T('Claude Code sohbetleri'), '', () => openAllConversations(A.current));
+  act(T('Claude sohbeti (ayrı pencere)'), '', () => openChatWindow(A.current));
+  for (const [id, acc] of Object.entries(A.accounts)) if (id !== A.current) act(T('Claude sohbeti: {0}', acc.label), '', () => openChatWindow(id));
   if (s) {
     act(T('Sohbette ara'), 'Ctrl+F', () => openFind(s));
     act(T('Terminali aç ya da kapat'), 'Ctrl+J', () => toggleTerminal(s));

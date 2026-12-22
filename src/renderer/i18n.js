@@ -218,6 +218,10 @@ const EN = {
   'Bu hesaba özel tarayıcı penceresi; ilk seferde bir kez giriş yaparsın': 'A browser window dedicated to this account; you sign in once the first time',
   'Faturalandırma': 'Billing',
   'Ana sayfa': 'Home',
+  // normal sohbet penceresi
+  'Sohbet ya da Kod': 'Chat or Code', 'Claude sohbeti (ayrı pencerede açılır)': 'Claude chat (opens in a separate window)', 'Claude sohbeti': 'Claude chat', 'Kod (bu pencere)': 'Code (this window)', 'Kod': 'Code',
+  'claude.ai sohbeti, bu hesaba özel ayrı pencerede': 'claude.ai chat, in a separate window dedicated to this account', 'Sohbet penceresi açılamadı': 'Could not open the chat window',
+  '{0} için sohbet penceresi açılıyor…': 'Opening the chat window for {0}…', 'Claude sohbeti (ayrı pencere)': 'Claude chat (separate window)', 'Claude sohbeti: {0}': 'Claude chat: {0}',
   // dosya görünümü
   'Yolu kopyala': 'Copy path', 'Yol kopyalandı.': 'Path copied.', 'Son kayda göre değişiklikler': 'Changes since the last commit',
   'Dosyanın tamamı': 'Whole file', '{0} satır': '{0} lines',

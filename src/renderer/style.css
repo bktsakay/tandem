@@ -689,3 +689,10 @@ body.split .pane:not(.active) .panehead { background: var(--tint-1); }
 .guidefoot { display: flex; align-items: center; gap: 8px; padding: 14px 18px 16px; }
 .guidefoot .grow { flex: 1; }
 .gdots { display: inline-flex; gap: 6px; } .gdots i { width: 6px; height: 6px; border-radius: 50%; background: var(--line-3); } .gdots i.on { background: var(--a1); }
+
+/* ---------- sol üstte Sohbet / Kod geçişi (sohbet ayrı pencerede açılır) ---------- */
+.modeseg { display: inline-flex; margin-left: 6px; padding: 2px; border-radius: 9px; background: var(--tint-1); }
+.modeseg button { width: 32px; height: 26px; border-radius: 7px; display: grid; place-items: center; color: var(--muted); }
+.modeseg button:hover { color: var(--text); }
+.modeseg button.on { background: var(--active); color: var(--text); }
+.modeseg svg.ic { width: 17px; height: 17px; }

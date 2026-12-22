@@ -181,3 +181,22 @@ test('sohbet kaydına başkası yazdıysa "başka yerde açık" bildirilir', asy
   const busy = await app.get('/api/conv/busy?sid=' + session.sid);
   assert.equal(busy.foreign, true);
 });
+
+test('sohbet penceresi hesaba özel profilde, uygulama kipinde açılır', async (t) => {
+  const dir = tmpDir(); const log = path.join(dir, 'tarayici.json');
+  const app = await startApp({ dir, store: { accounts: accountsFor(dir), sessions: [], active: null, recents: [] },
+    env: { CLAUDE_IKILI_BROWSER_CMD: JSON.stringify([process.execPath, path.join(__dirname, 'fake-browser.js'), log]) } });
+  t.after(() => app.stop());
+  const waitLog = async () => { for (let i = 0; i < 50 && !fs.existsSync(log); i++) await new Promise((r) => setTimeout(r, 100)); const a = JSON.parse(fs.readFileSync(log, 'utf8')); fs.unlinkSync(log); return a; };
+  assert.equal((await app.post('/api/account/web', { account: 'a2', page: 'chat' })).ok, true);
+  const chat = await waitLog();
+  assert.ok(chat.includes('--app=https://claude.ai/new'));
+  assert.ok(chat.includes('--user-data-dir=' + path.join(app.data, 'tarayici', 'a2')));
+  // Öbür hesap kendi profilini kullanır; ayar sayfaları olağan pencerede açılır.
+  assert.equal((await app.post('/api/account/web', { account: 'a1', page: 'usage' })).ok, true);
+  const usage = await waitLog();
+  assert.ok(usage.includes('--user-data-dir=' + path.join(app.data, 'tarayici', 'a1')));
+  assert.ok(usage.includes('https://claude.ai/settings/usage'));
+  assert.equal(usage.some((x) => x.startsWith('--app=')), false);
+  assert.equal((await app.post('/api/account/web', { account: 'yok', page: 'chat' })).ok, false);
+});

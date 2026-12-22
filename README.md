@@ -117,6 +117,9 @@ Elle kurmak istersen: `npm install`, `npm run pencere`, sonra `npm run kisayol`.
 - **Başka yerde açık uyarısı:** aynı sohbet kaydına başka bir uygulama da yazıyorsa (örneğin Claude masaüstü uygulaması) yazı
   kutusunun üstünde uyarı çıkar.
 - **Uzun sohbetler:** geçmişin son bölümü gösterilir; "Daha eski iletileri göster" ile parça parça açılır.
+- **Claude sohbeti:** sol üstteki Sohbet / Kod geçişinde sohbet düğmesi, claude.ai sohbetini seçili hesaba özel ayrı bir
+  pencerede açar (Kod penceresinden bağımsız). Açılan, claude.ai'ın kendisidir; giriş orada, hesap başına bir kez yapılır ve
+  her hesabın kendi tarayıcı profili vardır. Tandem bu pencerenin içeriğine dokunmaz.
 - **claude.ai penceresi:** hesap menüsündeki "claude.ai'da aç" kullanım, faturalandırma ve hesap ayarlarını o hesaba özel bir
   tarayıcı penceresinde açar.
 - **Güncelleme:** açılışta günde bir kez GitHub'daki depoya bakılır (Ayarlar › Genel'den kapatılır); git ile indirildiyse tek
@@ -220,6 +223,9 @@ Settings (⚙, top left) › General › Language. A short intro tour opens on f
   typed while Claude works, model / effort / permission mode pickers.
 - **Right panel:** environment, context breakdown, changed files, line-numbered diffs with syntax colors. Click a
   line number to leave a note and send the notes to Claude; revert a single file to the last commit.
+- **Claude chat:** the chat button in the Chat / Code switch at the top left opens claude.ai chat in a separate window
+  dedicated to the selected account. It is claude.ai itself in its own browser profile; you sign in there once per
+  account, and Tandem does not touch the page.
 - **Git worktrees:** start a session in its own branch and folder so sessions in the same repo do not clash.
 - **Limits:** when a limit is reached you can be notified at reset time or have the last message re-sent.
 - **Settings:** theme (dark / light / system), text size, conversation width, send key, Claude Code defaults

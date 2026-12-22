@@ -194,6 +194,7 @@ async function main() {
   $('#newBtn').addEventListener('click', () => startNewSession());
   $('#newBtnTop').addEventListener('click', () => startNewSession());
   $('#histBtn').addEventListener('click', () => openAllConversations(A.current));
+  $('#modeChat').addEventListener('click', () => openChatWindow(A.current));
   $('#settingsBtn').addEventListener('click', () => openSettings());
   $('#setClose').addEventListener('click', closeSettings);
   $('#settings').addEventListener('mousedown', (ev) => { if (ev.target === $('#settings')) closeSettings(); });
