@@ -190,6 +190,7 @@ async function main() {
 
   $('#newBtn').addEventListener('click', () => startNewSession());
   $('#newBtnTop').addEventListener('click', () => startNewSession());
+  $('#histBtn').addEventListener('click', () => openAllConversations(A.current));
   $('#settingsBtn').addEventListener('click', () => openSettings());
   $('#setClose').addEventListener('click', closeSettings);
   $('#settings').addEventListener('mousedown', (ev) => { if (ev.target === $('#settings')) closeSettings(); });
@@ -222,7 +223,7 @@ async function main() {
     if (ev.ctrlKey && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === 'f') { const s = A.sess.get(A.activeSid); if (s) { ev.preventDefault(); ev.stopPropagation(); openFind(s); } return; }
     if (ev.key === 'Escape' && $('#ask').hidden && !$('#settings').hidden && $('#menu').hidden) { closeSettings(); ev.preventDefault(); ev.stopPropagation(); return; }
     if (ev.key === 'Escape' && $('#ask').hidden && closeTopDialog()) { ev.preventDefault(); ev.stopPropagation(); return; }
-    if (ev.key === 'Escape' && (closePalette() || closeShortcuts())) { ev.preventDefault(); ev.stopPropagation(); return; }
+    if (ev.key === 'Escape' && (closePalette() || closeShortcuts() || closeAllConversations())) { ev.preventDefault(); ev.stopPropagation(); return; }
     if (ev.ctrlKey && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === 'k') { ev.preventDefault(); ev.stopPropagation(); openPalette(); return; }
     if (ev.ctrlKey && !ev.shiftKey && !ev.altKey && ev.key === '\\') { ev.preventDefault(); ev.stopPropagation(); toggleSplit(); return; }
     if ((ev.ctrlKey && !ev.altKey && ev.key === '/') || ev.key === 'F1') { ev.preventDefault(); ev.stopPropagation(); if (!closeShortcuts()) openShortcuts(); return; }

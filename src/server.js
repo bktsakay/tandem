@@ -154,7 +154,7 @@ function dropChat(sid) {
   if (c) { c.stop(); chats.delete(sid); }
 }
 const settingsApi = createSettingsApi({
-  accounts: () => ACCOUNTS, findSession, chats, dropChat: (sid) => dropChat(sid), openWithShell: (t) => openWithShell(t), runOnce,
+  accounts: () => ACCOUNTS, sessions: () => store.sessions, findSession, chats, dropChat: (sid) => dropChat(sid), openWithShell: (t) => openWithShell(t), runOnce,
 });
 function stopAccountChats(accountId) {
   for (const s of store.sessions) if (s.account === accountId) dropChat(s.sid);

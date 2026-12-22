@@ -124,6 +124,12 @@ const EN = {
   'Yan yana görünüm': 'Split view',
   '{0} okundu · yenileniyor…': 'Read {0} · refreshing…', 'Yenilenemedi; {0} okunan değerler gösteriliyor.': 'Could not refresh; showing values read {0}.',
   'Az önce okundu': 'Read just now', 'Daha önce': 'earlier', 'Az önce': 'just now', '{0} dk önce': '{0} min ago', '{0} sa önce': '{0} h ago', '{0} gün önce': '{0} d ago',
+  // Claude Code sohbetleri
+  'Claude Code sohbetleri': 'Claude Code conversations', '{0} sohbet': '{0} conversations', 'Eşleşen sohbet yok.': 'No matching conversations.',
+  'Bu hesapla bu bilgisayarda kayıtlı Claude Code sohbeti yok.': 'No Claude Code conversations are stored on this computer for this account.',
+  'klasör bulunamadı': 'folder not found', 'Bu sohbetin klasörü artık yok: {0}': 'The folder of this conversation no longer exists: {0}',
+  'Sohbetler okunamadı.': 'Could not read the conversations.', 'Sohbetlerde ara…': 'Search conversations…', 'Sohbetlerde ara': 'Search conversations',
+  'Bir sohbete tıklayınca kendi klasöründe yeni bir oturum açılır ve sohbet kaldığı yerden sürer. Sohbetler hesaplar arasında taşınmaz.': 'Clicking a conversation opens a new session in its own folder and continues where it left off. Conversations do not move between accounts.',
   // dosya görünümü
   'Yolu kopyala': 'Copy path', 'Yol kopyalandı.': 'Path copied.', 'Son kayda göre değişiklikler': 'Changes since the last commit',
   'Dosyanın tamamı': 'Whole file', '{0} satır': '{0} lines',

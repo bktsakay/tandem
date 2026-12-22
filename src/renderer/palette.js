@@ -18,6 +18,7 @@ function paletteItems() {
     out.push({ kind: 'sess', label: sessName(x), sub: A.accounts[x.account].label + ' · ' + baseName(x.cwd), color: A.accounts[x.account].color, run: () => activate(x.sid) });
   }
   act(T('Yeni oturum'), '', () => startNewSession());
+  act(T('Claude Code sohbetleri'), '', () => openAllConversations(A.current));
   if (s) {
     act(T('Sohbette ara'), 'Ctrl+F', () => openFind(s));
     act(T('Terminali aç ya da kapat'), 'Ctrl+J', () => toggleTerminal(s));

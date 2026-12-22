@@ -626,3 +626,17 @@ body.split .pane:not(.active) .panehead { background: var(--tint-1); }
 @container (max-width: 380px) { .f-mode { display: none; } }
 
 .usagenote { margin-top: 14px; color: var(--faint); font-size: 12px; }
+
+/* ---------- Claude Code sohbetleri (tüm klasörler) ---------- */
+.dialog.histdlg { width: min(760px, 100%); height: min(640px, 100%); }
+.histbar { display: flex; align-items: center; gap: 10px; padding: 0 14px 10px; }
+.histbar input { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--bg); color: var(--text); font: inherit; font-size: 13.5px; outline: 0; user-select: text; }
+.histbar input:focus { border-color: var(--faint); }
+.histcount { flex: none; color: var(--faint); font-size: 12px; min-width: 64px; text-align: right; }
+.histlist { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 8px; }
+.histlist .none { padding: 24px; text-align: center; color: var(--faint); }
+.histhead { display: flex; align-items: baseline; gap: 10px; padding: 14px 10px 4px; position: sticky; top: 0; background: var(--card); z-index: 1; }
+.histhead b { flex: none; font-size: 13px; font-weight: 650; }
+.histhead span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--faint); font-size: 12px; }
+.histlist .conv:disabled { opacity: .45; cursor: default; background: none; }
+.histfoot { flex: none; padding: 10px 16px; border-top: 1px solid var(--line); color: var(--faint); font-size: 12px; line-height: 1.45; }

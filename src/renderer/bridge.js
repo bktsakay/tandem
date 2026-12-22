@@ -62,6 +62,7 @@
     fork: (sid) => post('/api/fork', { sid }),
     openWith: (sid, app) => post('/api/open-with', { sid, app }),
     conversations: (sid) => get('/api/conversations?sid=' + encodeURIComponent(sid)),
+    allConversations: (account) => get('/api/conv/all?account=' + encodeURIComponent(account)),
     resume: (sid, id) => post('/api/resume', { sid, id }),
     files: (sid, q) => get('/api/files?sid=' + encodeURIComponent(sid) + '&q=' + encodeURIComponent(q || '')),
     diff: (sid, file) => get('/api/diff?sid=' + encodeURIComponent(sid) + '&file=' + encodeURIComponent(file)),

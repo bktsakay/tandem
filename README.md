@@ -87,6 +87,8 @@ Elle kurmak istersen: `npm install`, `npm run pencere`, sonra `npm run kisayol`.
   son kayda göre eklenen / silinen satırlar gösterilir.
 - **Sağ tık menüsü:** tarayıcının menüsü yerine tıklanan yere göre uygulamanın kendi menüsü (oturum seçenekleri, kes / kopyala /
   yapıştır, iletiyi ya da kodu kopyala, terminalde kopyala / yapıştır).
+- **Claude Code sohbetleri:** sol çubuktaki düğme, hesabın bu bilgisayardaki tüm eski Claude Code sohbetlerini (her klasörden)
+  listeler. Bir sohbete tıklayınca kendi klasöründe bir oturum açılır ve sohbet kaldığı yerden sürer.
 - **Proje grupları:** sol çubukta oturumlar klasör adının altında toplanır; başlıktaki `+` aynı klasörde yeni oturum açar.
   Çalışan oturumda kıvılcım, yanıt bekleyende sarı rozet görünür. Oturumu "Sabitlenmiş" bölümüne sürükleyerek sabitler ve sıralarsın.
 - **Yan yana görünüm (Ctrl+\\):** iki oturum aynı anda görünür; tıkladığın bölme etkin olur.
@@ -152,6 +154,7 @@ npm start
 | `src/usage.js` | Kullanım ve sınırların okunması: önbellek, hafif yardımcı süreç |
 | `src/terminal.js`, `src/renderer/term.js` | Terminal bölmesi |
 | `src/renderer/busy.js`, `hl.js`, `fileview.js`, `ctxmenu.js`, `resize.js` | Çalışma göstergesi, kod renklendirme, dosya görünümü, sağ tık menüsü, çubuk genişlikleri |
+| `src/renderer/history.js` | Hesabın tüm eski Claude Code sohbetleri |
 | `src/renderer/chatnav.js`, `todos.js`, `palette.js`, `split.js`, `ctxusage.js` | Sohbette gezinme ve taslak, yapılacaklar, komut paleti ve kısayollar, yan yana görünüm, bağlam dökümü |
 | `src/ccsettings.js`, `src/settingsapi.js`, `src/renderer/settings.js` | Ayarlar: Claude Code ayar dosyaları, izin kuralları, bağdaştırıcılar |
 | `src/renderer/chat.js`, `md.js` | Sohbet görünümü ve Markdown çizici |

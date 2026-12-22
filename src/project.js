@@ -114,33 +114,63 @@ const userText = (o) => {
   return c.filter((b) => b.type === 'text' && !/^\s*</.test(b.text)).map((b) => b.text).join('\n');
 };
 
+// Sohbetin başlığı: son yazılan istem (dosyanın sonunda) ya da ilk kullanıcı iletisi.
+function conversationTitle(file, size) {
+  let title = '';
+  try {
+    const tail = readChunk(file, Math.max(0, size - 48 * 1024), 48 * 1024);
+    const m = [...tail.matchAll(/"type":"last-prompt","lastPrompt":("(?:[^"\\]|\\.)*")/g)].pop();
+    if (m) title = JSON.parse(m[1]);
+    if (!title) {
+      for (const line of readChunk(file, 0, 256 * 1024).split('\n')) {
+        if (!line.includes('"type":"user"')) continue;
+        let o; try { o = JSON.parse(line); } catch { continue; }
+        if (o.isSidechain || o.isMeta) continue;
+        title = userText(o);
+        if (title) break;
+      }
+    }
+  } catch { /* başlıksız */ }
+  return String(title || '').replace(/\s+/g, ' ').trim().slice(0, 120) || '(başlıksız sohbet)';
+}
+
+// Hesabın bu bilgisayardaki tüm Claude Code sohbetleri (her klasörden), en yenisi üstte.
+// Klasör adı kayıpsız çözülemediği için sohbetin klasörü kaydın içindeki "cwd" alanından okunur.
+function listAllConversations(configDir, limit = 300) {
+  const root = path.join(configDir || path.join(HOME, '.claude'), 'projects');
+  let dirs;
+  try { dirs = fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch { return []; }
+  const files = [];
+  for (const d of dirs) {
+    let names;
+    try { names = fs.readdirSync(path.join(root, d)); } catch { continue; }
+    for (const n of names) {
+      if (!/^[0-9a-f-]{36}\.jsonl$/i.test(n)) continue;
+      try { const st = fs.statSync(path.join(root, d, n)); if (st.size > 0) files.push({ dir: d, id: n.slice(0, -6), mtime: st.mtimeMs, size: st.size }); } catch { /* geç */ }
+    }
+  }
+  files.sort((a, b) => b.mtime - a.mtime);
+  const out = [];
+  for (const f of files) {
+    if (out.length >= limit) break;
+    const file = path.join(root, f.dir, f.id + '.jsonl');
+    let cwd = '';
+    try { const m = /"cwd":("(?:[^"\\]|\\.)*")/.exec(readChunk(file, 0, 64 * 1024)); if (m) cwd = JSON.parse(m[1]); } catch { /* klasörü okunamadı */ }
+    // Kayıt başka bir klasörün dizininde duruyorsa oradan devam edilemez; listelenmez.
+    if (!cwd || cwd.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase() !== f.dir.toLowerCase()) continue;
+    out.push({ id: f.id, cwd, mtime: f.mtime, title: conversationTitle(file, f.size), exists: isDirSafe(cwd) });
+  }
+  return out;
+}
+const isDirSafe = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
+
 function listConversations(configDir, cwd) {
   const dir = projectDir(configDir, cwd);
   let names;
   try { names = fs.readdirSync(dir).filter((n) => /^[0-9a-f-]{36}\.jsonl$/i.test(n)); } catch { return []; }
   const items = names.map((n) => { try { const st = fs.statSync(path.join(dir, n)); return { id: n.slice(0, -6), mtime: st.mtimeMs, size: st.size }; } catch { return null; } })
     .filter(Boolean).sort((a, b) => b.mtime - a.mtime).slice(0, 40);
-  for (const it of items) {
-    const file = path.join(dir, it.id + '.jsonl');
-    let title = '';
-    try {
-      // Başlık: son yazılan istem (dosyanın sonunda) ya da ilk kullanıcı iletisi.
-      const tail = readChunk(file, Math.max(0, it.size - 48 * 1024), 48 * 1024);
-      const m = [...tail.matchAll(/"type":"last-prompt","lastPrompt":("(?:[^"\\]|\\.)*")/g)].pop();
-      if (m) title = JSON.parse(m[1]);
-      if (!title) {
-        for (const line of readChunk(file, 0, 256 * 1024).split('\n')) {
-          if (!line.includes('"type":"user"')) continue;
-          let o; try { o = JSON.parse(line); } catch { continue; }
-          if (o.isSidechain || o.isMeta) continue;
-          title = userText(o);
-          if (title) break;
-        }
-      }
-    } catch { /* başlıksız */ }
-    it.title = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 120) || '(başlıksız sohbet)';
-    delete it.size;
-  }
+  for (const it of items) { it.title = conversationTitle(path.join(dir, it.id + '.jsonl'), it.size); delete it.size; }
   return items;
 }
 
@@ -212,4 +242,4 @@ function projectInfo(configDir, cwd) {
   return { instructions: instr, memory };
 }
 
-module.exports = { gitInfo, fileDiff, searchFiles, listConversations, loadConversation, projectInfo, listBranches, switchBranch, listChanges };
+module.exports = { gitInfo, fileDiff, searchFiles, listConversations, listAllConversations, loadConversation, projectInfo, listBranches, switchBranch, listChanges };

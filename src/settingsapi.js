@@ -3,6 +3,7 @@
 // bağdaştırıcı (MCP) ekleme/kaldırma ve sohbet başına kullanım.
 
 const cc = require('./ccsettings');
+const project = require('./project');
 
 module.exports = function createSettingsApi(ctx) {
   // ctx: { accounts(), findSession(sid), chats, dropChat(sid), openWithShell(target), runOnce(account, args, timeout, cwd) }
@@ -22,6 +23,14 @@ module.exports = function createSettingsApi(ctx) {
       const acc = s ? s.acc : account(q.get('account') || '');
       if (!acc) return { ok: false, error: 'Bilinmeyen hesap.' };
       return { ok: true, cwd: s ? s.meta.cwd : null, scopes: cc.getRules(acc.configDir, s ? s.meta.cwd : null) };
+    }
+    if (p === '/api/conv/all') { // hesabın bu bilgisayardaki tüm Claude Code sohbetleri
+      const id = q.get('account') || '';
+      const acc = account(id);
+      if (!acc) return { ok: false, error: 'Bilinmeyen hesap.' };
+      // Tandem'de zaten açık olan sohbetler işaretlenir.
+      const open = new Map(ctx.sessions().filter((m) => m.account === id && m.claudeId).map((m) => [m.claudeId, m.sid]));
+      return { ok: true, items: project.listAllConversations(acc.configDir).map((c) => ({ ...c, openSid: open.get(c.id) || null })) };
     }
     if (p === '/api/session-usage') {
       const c = ctx.chats.get(q.get('sid') || '');
