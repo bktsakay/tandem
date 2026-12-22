@@ -1,7 +1,7 @@
 'use strict';
 /* global A, $, el, btn, T, toast, baseName, sessName, fillIcons, translateDom, closeMenu, ikili,
    createSession, activate, syncComposer, renderSide, renderAccounts, renderCtx, closeDetail, settingsMenu,
-   refreshAuth, refreshUsage, openPicker, startNewSession, wireDialogs, closeTopDialog, closeLogin, login */
+   refreshAuth, refreshUsage, openPicker, startNewSession, wireDialogs, closeTopDialog, closeLogin, login, sessionMenu */
 // Başlangıç: sunucu olaylarını bağlar, kısayolları ve bildirimleri kurar.
 
 function syncAll() {
@@ -11,7 +11,8 @@ function syncAll() {
   name.textContent = '';
   if (s) name.append(sessName(s), el('i', '', '  ·  ' + A.accounts[s.account].label));
   else name.textContent = 'Claude Duo';
-  $('#titlePath').textContent = s ? s.cwd : '';
+  $('#titleName').title = s ? s.cwd : '';
+  $('#titleMore').hidden = !s;
   const waiting = [...A.sess.values()].filter((x) => x.unread || x.st.perms.length).length;
   document.title = (waiting ? `(${waiting}) ` : '') + 'Claude Duo';
   for (const x of A.sess.values()) { x.pane.style.setProperty('--acc', A.accounts[x.account].color); syncComposer(x); }
@@ -66,6 +67,7 @@ async function main() {
   A.recents = init.recents;
   A.homeDir = init.home;
   A.settings = init.settings || A.settings;
+  A.openers = init.openers || [];
   A.current = A.accounts[A.settings.account] ? A.settings.account : Object.keys(A.accounts)[0];
   document.documentElement.lang = A.settings.lang;
   fillIcons(document);
@@ -150,13 +152,14 @@ async function main() {
   });
   ikili.on('hello', ({ states }) => {
     for (const s of A.sess.values()) if (states[s.sid]) { s.st = states[s.sid]; s.opened = true; }
-    const first = A.sess.get(init.active) || [...A.sess.values()][0];
+    const first = A.sess.get(init.active) || [...A.sess.values()].find((s) => !s.archived) || [...A.sess.values()][0];
     if (first) activate(first.sid); else syncAll();
   });
 
   $('#newBtn').addEventListener('click', () => startNewSession());
   $('#newBtnTop').addEventListener('click', () => startNewSession());
   $('#settingsBtn').addEventListener('click', (ev) => settingsMenu(ev.currentTarget));
+  $('#titleMore').addEventListener('click', (ev) => { const s = A.sess.get(A.activeSid); if (s) sessionMenu(s, ev.currentTarget); });
   $('#sideToggle').addEventListener('click', () => setSide(false));
   $('#sideShow').addEventListener('click', () => setSide(true));
   $('#ctxToggle').addEventListener('click', () => setCtx(false));

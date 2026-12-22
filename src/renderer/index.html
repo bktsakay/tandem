@@ -29,7 +29,8 @@
 <main id="main">
   <header id="bar">
     <button id="sideShow" class="tool icon" type="button" title="Oturum listesini göster" aria-label="Oturum listesini göster" data-icon="sidebar" hidden></button>
-    <div id="title"><b id="titleName"></b><span id="titlePath"></span></div>
+    <div id="title"><b id="titleName"></b></div>
+    <button id="titleMore" class="tool icon" type="button" title="Oturum seçenekleri" aria-label="Oturum seçenekleri" aria-haspopup="menu" data-icon="dots" hidden></button>
     <div class="grow"></div>
     <button id="ctxShow" class="tool icon" type="button" title="Bağlam panelini göster" aria-label="Bağlam panelini göster" data-icon="panel" hidden></button>
   </header>
@@ -154,17 +155,18 @@
       <button class="runchip" type="button" hidden></button>
       <div class="composer">
         <div class="atts" hidden></div>
+        <textarea rows="1" spellcheck="false" autocomplete="off" writingsuggestions="false" autocorrect="off" aria-label="Mesaj" placeholder=""></textarea>
         <div class="row">
           <button class="plus" type="button" title="Görsel ya da dosya ekle" aria-label="Görsel ya da dosya ekle" data-icon="plus"></button>
-          <textarea rows="1" spellcheck="false" autocomplete="off" writingsuggestions="false" autocorrect="off" aria-label="Mesaj" placeholder=""></textarea>
+          <span class="grow"></span>
           <button class="send" type="button" title="Gönder (Enter)" aria-label="Gönder"></button>
         </div>
         <input class="filepick" type="file" multiple hidden>
       </div>
       <div class="foot">
-        <button class="fitem f-folder" type="button" title="Klasörü Dosya Gezgini'nde aç"><span data-icon="folder"></span><span class="t"></span></button>
-        <span class="fitem f-local"><span data-icon="monitor"></span>Yerel</span>
-        <span class="fitem f-branch" hidden><span data-icon="branch"></span><span class="t"></span></span>
+        <button class="fitem f-folder" type="button" title="Klasör" aria-haspopup="menu"><span data-icon="folder"></span><span class="t"></span></button>
+        <button class="fitem f-local" type="button" title="Ortam" aria-haspopup="menu"><span data-icon="monitor"></span><span>Yerel</span></button>
+        <button class="fitem f-branch" type="button" title="Git dalı" aria-haspopup="menu" hidden><span data-icon="branch"></span><span class="t"></span></button>
         <span class="grow"></span>
         <button class="fitem f-mode" type="button" title="İzin kipi" aria-haspopup="menu"><span class="t"></span></button>
         <button class="fitem f-model" type="button" title="Model" aria-haspopup="menu"><span class="t"></span></button>

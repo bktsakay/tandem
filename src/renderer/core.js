@@ -6,7 +6,8 @@ const A = {
   auth: {},              // id -> { loggedIn, email, plan, loading }
   usage: {},             // id -> get_usage özeti
   sess: new Map(),       // sid -> oturum
-  closedGroups: new Set(),
+  closedGroups: new Set(['arch']),  // Arşiv bölümü kapalı başlar
+  openers: [],           // "Şununla aç" seçenekleri
   activeSid: null,
   recents: [],
   homeDir: '',
@@ -96,21 +97,36 @@ function toast(msg) {
 }
 
 // ---------- açılır menü ----------
-// items: { label, sub, checked, danger, onClick } | { head } | 'hr'
+// items: { label, sub, checked, danger, disabled, right, key, onClick, submenu } | { head } | 'hr'
+// key: menü açıkken basılınca öğeyi çalıştıran tuş ('p', 'backspace'…). submenu: alt öğeleri döndüren işlev.
+let menuKeys = {};
 function openMenu(anchor, items, opts = {}) {
   const menu = $('#menu');
   menu.textContent = '';
+  menuKeys = {};
   for (const it of items) {
     if (!it) continue;
     if (it === 'hr') { menu.append(el('hr')); continue; }
     if (it.head) { menu.append(el('div', 'mhead', it.head)); continue; }
-    const b = btn(it.danger ? 'danger' : '', null, () => { closeMenu(); it.onClick(); });
+    const run = () => {
+      if (it.submenu) {
+        const sub = typeof it.submenu === 'function' ? it.submenu() : it.submenu;
+        Promise.resolve(sub).then((list) => openMenu(anchor, [{ label: '‹  ' + it.label, back: true, onClick: () => openMenu(anchor, items, opts) }, 'hr', ...list], opts));
+        return;
+      }
+      closeMenu(); it.onClick();
+    };
+    const b = btn((it.danger ? 'danger' : '') + (it.back ? ' back' : ''), null, run);
     b.setAttribute('role', 'menuitem');
+    if (it.disabled) b.disabled = true;
     if ('checked' in it) b.append(el('span', 'chk', it.checked ? '✓' : ''));
     const ml = el('span', 'ml', it.label);
     if (it.sub) ml.append(el('small', '', it.sub));
     b.append(ml);
-    if (it.right) b.append(el('span', 'mr', it.right));
+    const keyText = it.key ? (it.key.length > 1 ? it.key[0].toUpperCase() + it.key.slice(1) : it.key.toUpperCase()) : '';
+    const right = it.submenu ? ((it.right ? it.right + '   ' : '') + '›') : (it.right || keyText);
+    if (right) b.append(el('span', 'mr', right));
+    if (it.key && !it.disabled) menuKeys[it.key.toLowerCase()] = run;
     menu.append(b);
   }
   menu.hidden = false;
@@ -122,10 +138,25 @@ function openMenu(anchor, items, opts = {}) {
   if (top < 8) top = r.bottom + 6;
   if (top + mh > window.innerHeight - 8) top = Math.max(8, r.top - mh - 6);
   menu.style.left = left + 'px'; menu.style.top = top + 'px';
-  const first = menu.querySelector('button');
+  const first = menu.querySelector('button:not(:disabled)');
   if (first && !opts.noFocus) first.focus();
 }
-function closeMenu() { $('#menu').hidden = true; }
+function closeMenu() { $('#menu').hidden = true; menuKeys = {}; }
+// Menü açıkken: ok tuşlarıyla gezinme ve öğelerin kısayol tuşları.
+document.addEventListener('keydown', (ev) => {
+  const menu = $('#menu');
+  if (!menu || menu.hidden || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+  if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+    const list = [...menu.querySelectorAll('button:not(:disabled)')];
+    const i = list.indexOf(document.activeElement);
+    const next = list[(i + (ev.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length] || list[0];
+    if (next) next.focus();
+    ev.preventDefault(); ev.stopPropagation();
+    return;
+  }
+  const run = menuKeys[ev.key.toLowerCase()];
+  if (run) { ev.preventDefault(); ev.stopPropagation(); run(); }
+}, true);
 
 // ---------- kısa metin sorusu ----------
 function askText(title, value, okLabel) {

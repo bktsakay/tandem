@@ -1,6 +1,7 @@
 'use strict';
 /* global A, $, el, btn, T, toast, baseName, sessName, fillIcons, ikili, createChatView, fmtReset, usagePeak,
-   wireComposer, wireDrop, syncComposer, syncAll, renderSide, renderCtx, closeDetail, openLogin, refreshUsage, notify, openDiff, openTask */
+   wireComposer, wireDrop, syncComposer, syncAll, renderSide, renderCtx, closeDetail, openLogin, refreshUsage, notify, openDiff, openTask,
+   openMenu, askText, modeName, MODES, openPicker, openConversations */
 // Oturum yaşam döngüsü: oluşturma, etkinleştirme, sıfırlama, eski sohbete dönme, sınır dolunca geçiş.
 
 function createSession(meta) {
@@ -10,16 +11,16 @@ function createSession(meta) {
   fillIcons(pane);
   $('#panes').appendChild(pane);
   const s = {
-    sid, account, cwd: meta.cwd, title: meta.title || null, autoTitle: meta.autoTitle || null, pinned: !!meta.pinned, lastUsed: meta.lastUsed || 0, pane, loaded: false, opened: false, proj: {}, mcp: [],
+    sid, account, cwd: meta.cwd, title: meta.title || null, autoTitle: meta.autoTitle || null, pinned: !!meta.pinned, archived: !!meta.archived, lastUsed: meta.lastUsed || 0, pane, loaded: false, opened: false, proj: {}, mcp: [],
     st: { running: false, busy: false, model: null, mode: 'default', models: [], rc: { state: 'off', url: '', detail: '' }, perms: [], effort: meta.effort || null, choice: meta.model || null },
     atts: [], unread: false, rcBusy: false, git: {}, files: [], tasks: new Map(), ctxUse: null, commands: null, limitShown: false, lastText: '',
     ta: $('.composer textarea', pane), sendBtn: $('.send', pane), composer: $('.composer', pane), attsBox: $('.atts', pane),
   };
   s.view = createChatView($('.chat', pane), {
     answer: async (requestId, ans) => { const r = await ikili.answer(sid, requestId, ans); if (!r.ok) { toast(r.error || T('Yanıt gönderilemedi')); s.view.removePerm(requestId); } },
-    login: () => openLogin(account),
+    login: () => openLogin(s.account),
     emptyTitle: () => T('Bugün ne yapalım?'),
-    emptyText: () => `${A.accounts[account].label} · ${s.cwd}`,
+    emptyText: () => `${A.accounts[s.account].label} · ${s.cwd}`,
     onInit: () => refreshProject(s),
     onFile: (file) => { s.files = [file, ...s.files.filter((f) => f !== file)].slice(0, 40); if (sid === A.activeSid) renderCtx(); },
     onTask: (id, title) => { if (!s.tasks.has(id)) s.tasks.set(id, { id, title, status: 'run', events: [] }); syncRunChip(s); if (sid === A.activeSid) renderCtx(); },
@@ -35,8 +36,8 @@ function createSession(meta) {
       for (const t of s.tasks.values()) if (t.status === 'run') t.status = 'ok';
       syncRunChip(s);
       if (replay) return;
-      refreshGit(s); refreshContext(s); refreshUsage(account);
-      if (!s.limitShown) notify(s, T('Claude işi bitirdi'), sessName(s) + ' · ' + A.accounts[account].label);
+      refreshGit(s); refreshContext(s); refreshUsage(s.account);
+      if (!s.limitShown) notify(s, T('Claude işi bitirdi'), sessName(s) + ' · ' + A.accounts[s.account].label);
     },
     onRateLimit: (info) => onRateLimit(s, info),
   });
@@ -135,10 +136,74 @@ async function refreshProject(s) {
 }
 async function updateSession(s, patch) {
   const r = await ikili.updateSession(s.sid, patch);
-  if (!r.ok) { toast(r.error); return; }
-  s.title = r.session.title || null; s.pinned = !!r.session.pinned;
+  if (!r.ok) { toast(r.error); return false; }
+  const m = r.session;
+  s.title = m.title || null; s.pinned = !!m.pinned; s.archived = !!m.archived;
+  if (m.account !== s.account) { // başka hesaba taşındı: sohbet o hesapta sıfırdan başlar
+    s.account = m.account; s.autoTitle = null;
+    clearSessionView(s);
+    if (s.sid === A.activeSid) A.current = s.account;
+  }
   syncAll();
+  return true;
 }
+async function moveSession(s, aid) {
+  if (await updateSession(s, { account: aid })) { toast(T('{0} hesabına taşındı; sohbet sıfırdan başlar.', A.accounts[aid].label)); ensureOpen(s); }
+}
+async function archiveSession(s, on) {
+  if (!(await updateSession(s, { archived: on }))) return;
+  if (on) {
+    s.opened = false; s.st = { ...s.st, running: false, busy: false, perms: [] };
+    if (s.sid === A.activeSid) {
+      const next = [...A.sess.values()].find((x) => !x.archived);
+      if (next) activate(next.sid);
+    }
+  }
+}
+// Dallandır: aynı sohbetten devam eden ikinci bir oturum (Claude Code'un --fork-session'ı).
+async function forkSession(s) {
+  const r = await ikili.fork(s.sid);
+  if (!r.ok) { toast(r.error); return; }
+  const n = createSession(r.session);
+  activate(n.sid);
+}
+function confirmDelete(s, anchor, opts) {
+  openMenu(anchor, [
+    { head: T('Bu oturum silinsin mi?') },
+    { label: T('Evet, sil'), sub: T('Sohbet kaydı Claude Code\'da durur'), danger: true, onClick: () => closeSession(s) },
+    { label: T('Vazgeç'), onClick: () => {} },
+  ], opts);
+}
+
+// Oturum menüsü: başlıktaki ve sol çubuktaki "⋯" aynı menüyü açar.
+function sessionMenu(s, anchor, opts) {
+  const others = Object.entries(A.accounts).filter(([id]) => id !== s.account);
+  const rename = async () => { const t = await askText(T('Oturumun adı'), sessName(s)); if (t) updateSession(s, { title: t === baseName(s.cwd) ? '' : t }); };
+  openMenu(anchor, [
+    { label: T('Şununla aç'), submenu: () => A.openers.map((o) => ({ label: T(o.label), onClick: async () => { const r = await ikili.openWith(s.sid, o.id); if (!r.ok) toast(r.error || T('Açılamadı')); } })) },
+    'hr',
+    { label: s.pinned ? T('Sabitlemeyi kaldır') : T('Sabitle'), key: 'p', disabled: s.archived, onClick: () => updateSession(s, { pinned: !s.pinned }) },
+    { label: T('Okunmamış olarak işaretle'), key: 'u', disabled: s.unread, onClick: () => { s.unread = true; syncAll(); } },
+    { label: T('Yeniden adlandır'), key: 'r', onClick: rename },
+    'hr',
+    others.length ? { label: T('Taşı'), submenu: () => [{ head: T('Başka hesaba taşı (sohbet sıfırdan başlar)') }, ...others.map(([id, x]) => ({ label: x.label, onClick: () => moveSession(s, id) }))] } : null,
+    { label: T('Dallandır'), key: 'f', onClick: () => forkSession(s) },
+    { label: T('İzin modu'), right: modeName(s.st.mode), submenu: () => MODES.map(([v, label, sub]) => ({
+      label: T(label), sub: T(sub), checked: v === s.st.mode,
+      onClick: async () => { const r = await ikili.setMode(s.sid, v); if (!r.ok) toast(r.error || T('Kip değiştirilemedi')); },
+    })) },
+    { label: T('Diğer'), submenu: () => [
+      { label: T('Yeni sohbet'), sub: T('Eskisi Sohbetler\'de durur'), onClick: () => resetSession(s) },
+      { label: T('Sohbetler'), sub: T('Bu klasördeki eski sohbetlere dön'), onClick: () => openConversations(s) },
+      { label: T('Sohbeti dışa aktar'), sub: T('Markdown dosyası olarak indir'), onClick: () => exportConversation(s) },
+      { label: T('Klasörü değiştir'), onClick: () => openPicker({ mode: 'change', sid: s.sid }) },
+    ] },
+    'hr',
+    { label: s.archived ? T('Arşivden çıkar') : T('Arşivle'), key: 'a', onClick: () => archiveSession(s, !s.archived) },
+    { label: T('Sil'), key: 'backspace', danger: true, onClick: () => confirmDelete(s, anchor, opts) },
+  ], opts);
+}
+
 // Sohbeti Markdown dosyası olarak indirir.
 async function exportConversation(s) {
   const entries = await ikili.history(s.sid).catch(() => []);

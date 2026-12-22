@@ -343,3 +343,29 @@ body.host-frame .ctx-top, body.host-frame.no-ctx #bar { padding-right: 146px; }
 @media (max-width: 1100px) { body.host-frame:not(.force-ctx) #bar { padding-right: 146px; } }
 @media (max-width: 760px) { body.host-frame #bar { padding-right: 146px; } }
 body.host-frame .modal { top: var(--top); }
+
+/* ---------- başlıktaki oturum menüsü ve menü ayrıntıları ---------- */
+#titleMore { width: 28px; height: 26px; }
+.popmenu button:disabled { opacity: .4; cursor: default; background: none; }
+.popmenu button.back { color: var(--muted); }
+.popmenu { min-width: 232px; }
+
+/* ---------- yazı kutusu: ekler üstte, metin ortada, düğmeler altta ---------- */
+.composer { padding: 8px 8px 6px; border-radius: 14px; }
+.composer textarea { display: block; width: 100%; padding: 6px 8px 4px; min-height: 34px; }
+.composer .row { align-items: center; margin-top: 2px; }
+.composer .atts { padding: 2px 2px 6px; gap: 8px; }
+.att { width: 112px; height: 64px; min-width: 0; border-radius: 9px; }
+.att img { width: 100%; height: 100%; max-width: none; object-fit: cover; }
+.att .fname { padding: 0 8px; max-width: 100%; }
+.att .rm { opacity: 0; width: 20px; height: 20px; transition: opacity .1s; }
+.att:hover .rm, .att .rm:focus-visible { opacity: 1; }
+.send { background: #d97757; color: #fff; border-radius: 9px; width: 32px; height: 32px; }
+.send:hover { background: #e58a6c; }
+.send.stop { background: #ececec; color: #191919; }
+.send:disabled { background: none; color: var(--faint); }
+
+/* ikon sarmalayıcıları: ikon ile yazı aynı hizada dursun */
+[data-icon] { display: inline-flex; align-items: center; justify-content: center; line-height: 0; }
+.fitem { line-height: 1.2; }
+.fitem svg { display: block; }

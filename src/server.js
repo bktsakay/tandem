@@ -115,7 +115,7 @@ function getChat(sid) {
   const meta = findSession(sid);
   if (!meta) return null;
   chat = new Chat({
-    sid, account: ACCOUNTS[meta.account], cwd: meta.cwd, resumeId: meta.claudeId || null, effort: meta.effort || null, model: meta.model || null,
+    sid, account: ACCOUNTS[meta.account], cwd: meta.cwd, resumeId: meta.claudeId || null, effort: meta.effort || null, model: meta.model || null, fork: !!meta.fork,
     on: (ev, data) => {
       if (ev === 'msg') {
         let m = data;
@@ -131,6 +131,7 @@ function getChat(sid) {
       } else if (ev === 'state') {
         const mt = findSession(sid);
         if (mt && data.claudeId && mt.claudeId !== data.claudeId) { mt.claudeId = data.claudeId; saveStore(); }
+        if (mt && mt.fork && !data.fork) { mt.fork = false; saveStore(); }
         push({ t: 'state', id: sid, s: data });
       } else if (ev === 'perm') push({ t: 'perm', id: sid, p: data });
       else if (ev === 'permdone') push({ t: 'permdone', id: sid, request_id: data.request_id });
@@ -225,6 +226,32 @@ function startLogin(accountId, cols, rows) {
     push({ t: 'auth-exit', account: accountId, code: exitCode });
   });
   return { ok: true };
+}
+
+// ---------- "Şununla aç": klasörü başka bir uygulamada açma ----------
+function onPath(name) {
+  for (const d of (process.env.PATH || '').split(path.delimiter).filter(Boolean)) {
+    const full = path.join(d, name);
+    try { if (fs.statSync(full).isFile()) return full; } catch { /* yok */ }
+  }
+  return null;
+}
+let openerCache = null;
+function openers() {
+  if (openerCache) return openerCache;
+  const list = [{ id: 'explorer', label: 'Dosya Gezgini', exe: 'explorer.exe', args: (cwd) => [cwd] }];
+  // Düzenleyiciler kabuk olmadan, kendi .exe'leriyle açılır (.cmd sarmalayıcısının yanındaki dosya).
+  const code = onPath('code.cmd');
+  const codeExe = code && path.join(path.dirname(code), '..', 'Code.exe');
+  if (codeExe && fs.existsSync(codeExe)) list.push({ id: 'vscode', label: 'VS Code', exe: codeExe, args: (cwd) => [cwd] });
+  const cursor = onPath('cursor.cmd');
+  const cursorExe = cursor && path.join(path.dirname(cursor), '..', '..', '..', 'Cursor.exe');
+  if (cursorExe && fs.existsSync(cursorExe)) list.push({ id: 'cursor', label: 'Cursor', exe: cursorExe, args: (cwd) => [cwd] });
+  const wt = onPath('wt.exe');
+  if (wt) list.push({ id: 'terminal', label: 'Terminal', exe: wt, args: (cwd) => ['-d', cwd] });
+  else list.push({ id: 'terminal', label: 'Terminal', exe: process.env.ComSpec || 'cmd.exe', args: () => ['/c', 'start', '', 'cmd.exe'] });
+  openerCache = list;
+  return list;
 }
 
 // ---------- geçici dosyalar ----------
@@ -416,8 +443,33 @@ async function api(p, body) {
       if (!meta) return { ok: false, error: 'Oturum bulunamadı.' };
       if (typeof body.title === 'string') meta.title = body.title.trim().slice(0, 60) || null;
       if (typeof body.pinned === 'boolean') meta.pinned = body.pinned;
+      if (typeof body.archived === 'boolean') { meta.archived = body.archived; if (body.archived) { meta.pinned = false; dropChat(sid); } }
+      // Başka hesaba taşıma: klasör aynı kalır, sohbet o hesapta sıfırdan başlar (geçmiş hesaplar arasında taşınmaz).
+      if (typeof body.account === 'string' && ACCOUNTS[body.account] && body.account !== meta.account) {
+        dropChat(sid); clearHist(sid);
+        meta.account = body.account; meta.claudeId = null; meta.autoTitle = null; meta.fork = false;
+      }
       saveStore();
       return { ok: true, session: meta };
+    }
+    case '/api/branch': { const meta = findSession(sid); return meta ? project.switchBranch(meta.cwd, String(body.branch || '')) : { ok: false, error: 'Oturum bulunamadı.' }; }
+    case '/api/fork': { // dallandır: aynı sohbetten devam eden ikinci bir oturum
+      const meta = findSession(sid);
+      if (!meta) return { ok: false, error: 'Oturum bulunamadı.' };
+      if (!meta.claudeId) return { ok: false, error: 'Dallandırmak için önce bu sohbette en az bir ileti olmalı.' };
+      if (store.sessions.length >= 24) return { ok: false, error: 'En çok 24 oturum açılabilir.' };
+      const copy = { sid: crypto.randomBytes(5).toString('hex'), account: meta.account, cwd: meta.cwd, claudeId: meta.claudeId, fork: true,
+        title: null, autoTitle: ((meta.title || meta.autoTitle || path.basename(meta.cwd)) + ' (dal)').slice(0, 60), effort: meta.effort || null, model: meta.model || null, lastUsed: Date.now() };
+      try { fs.copyFileSync(histFile(sid), histFile(copy.sid)); } catch { /* geçmiş yoksa boş başlar */ }
+      store.sessions.push(copy); store.active = copy.sid; saveStore();
+      return { ok: true, session: copy };
+    }
+    case '/api/open-with': {
+      const meta = findSession(sid);
+      const app = openers().find((o) => o.id === body.app);
+      if (!meta || !app || !isDir(meta.cwd)) return { ok: false, error: 'Açılamadı.' };
+      try { spawn(app.exe, app.args(meta.cwd), { detached: true, stdio: 'ignore', cwd: meta.cwd }).unref(); } catch (e) { return { ok: false, error: e.message }; }
+      return { ok: true };
     }
     case '/api/resume': { // eski bir sohbete dön
       const meta = findSession(sid);
@@ -493,6 +545,7 @@ async function handle(req, res) {
         return json(res, 200, {
           accounts: publicAccounts(),
           settings: store.settings,
+          openers: openers().map((o) => ({ id: o.id, label: o.label })),
           sessions: store.sessions,
           active: store.active,
           recents: store.recents.filter(isDir),
@@ -511,6 +564,7 @@ async function handle(req, res) {
       }
       if (p === '/api/files') { const mt = findSession(url.searchParams.get('sid') || ''); return json(res, 200, mt ? await project.searchFiles(mt.cwd, url.searchParams.get('q') || '') : []); }
       if (p === '/api/diff') { const mt = findSession(url.searchParams.get('sid') || ''); return json(res, 200, mt ? await project.fileDiff(mt.cwd, url.searchParams.get('file') || '') : { ok: false }); }
+      if (p === '/api/branches') { const mt = findSession(url.searchParams.get('sid') || ''); return json(res, 200, mt ? await project.listBranches(mt.cwd) : []); }
       if (p === '/api/mcp') { const c = chats.get(url.searchParams.get('sid') || ''); return json(res, 200, c ? await c.mcpStatus() : []); }
       if (p === '/api/project') { const mt = findSession(url.searchParams.get('sid') || ''); return json(res, 200, mt ? project.projectInfo(ACCOUNTS[mt.account].configDir, mt.cwd) : {}); }
       if (p === '/api/commands') { const c = chats.get(url.searchParams.get('sid') || ''); return json(res, 200, c ? c.commands : []); }

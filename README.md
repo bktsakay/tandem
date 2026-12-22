@@ -47,7 +47,12 @@ Elle kurmak istersen: `npm install`, `npm run pencere`, sonra `npm run kisayol`.
 ## Neler var
 
 - **Oturumlar (sol):** her oturum bir hesap + bir klasördür. Tek bir listede, en son kullanılan en üstte durur;
-  satırın solundaki renkli nokta hesabı gösterir. Kapatıp açınca geri gelirler. `Ctrl+1…9` ile geçilir. Satırdaki `⋯` menüsü: yeni sohbet, sohbetler, klasörü değiştir, kapat.
+  satırın solundaki renkli nokta hesabı gösterir. Kapatıp açınca geri gelirler.
+- **Oturum menüsü (`⋯`):** başlıkta ve satırda aynı menü açılır: şununla aç (Dosya Gezgini, VS Code, Terminal),
+  sabitle `P`, okunmamış işaretle `U`, yeniden adlandır `R`, başka hesaba taşı, dallandır `F`, izin modu, arşivle `A`,
+  sil `Backspace`. Harfler menü açıkken çalışan kısayollardır. **Dallandır** aynı sohbetten devam eden ikinci bir
+  oturum açar; **Taşı** oturumu başka hesaba alır (sohbet o hesapta sıfırdan başlar); arşivlenenler listenin altındaki
+  **Arşiv** bölümünde durur. `Ctrl+1…9` ile geçilir. Satırdaki `⋯` menüsü: yeni sohbet, sohbetler, klasörü değiştir, kapat.
 - **Otomatik ad:** oturum, sohbetin ilk iletisine göre adlandırılır; elle ad verirsen o geçerli olur.
 - **Ad ve sabitleme:** `⋯` menüsünden oturuma ad verilir ya da oturum en üstteki **Sabitlenmiş** bölümüne alınır.
   Aynı menüden sohbet Markdown dosyası olarak dışa aktarılır.
@@ -67,7 +72,9 @@ Elle kurmak istersen: `npm install`, `npm run pencere`, sonra `npm run kisayol`.
   Tur bitince o turda değişen dosyalar satır sayılarıyla özetlenir (tıklayınca farkı açılır); yanıtların üzerine
   gelince **Kopyala** düğmesi çıkar; çalışan alt ajanlar kutunun üstünde gösterilir.
 - **Yazı kutusu:** `/` yazınca Claude Code'un komutları, `@` yazınca klasördeki dosyalar önerilir.
-  Model, efor ve izin kipi kutunun altından seçilir.
+  Model, efor ve izin kipi kutunun altından seçilir. Alt satırdaki klasör düğmesi (Gezgin'de göster, depoyu GitHub'da aç,
+  yolu kopyala, klasörü değiştir, terminalde aç), **Yerel** düğmesi (aynı klasörde yeni oturum, başka hesapla yeni oturum)
+  ve dal düğmesi (dal değiştir, dal adını kopyala) birer menü açar.
 - **Görsel gönderme:** kutuya `Ctrl+V` ile yapıştır, sürükle-bırak ya da `+` düğmesi. Görsel geçici klasöre
   (`%TEMP%\claude-ikili`) PNG olarak kaydedilir, önizlemesi çıkar ve iletinin içine gömülür.
 - **Ortam paneli (sağ):** klasör, git dalı, hesap, talimatlar (`CLAUDE.md`), bellek, bağlam doluluğu,

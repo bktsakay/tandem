@@ -1,5 +1,5 @@
 'use strict';
-/* global A, $, el, btn, T, toast, icon, baseName, openMenu, ikili, ensureOpen, syncAll */
+/* global A, $, el, btn, T, toast, icon, baseName, openMenu, ikili, ensureOpen, syncAll, openPicker, newSession, refreshGit */
 // Yazı kutusu: gönderme, ekler, "/" komut ve "@" dosya önerileri, alt satırdaki model/efor/izin menüleri.
 
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp)$/i;
@@ -127,7 +127,47 @@ function wireComposer(s) {
   const pick = $('.filepick', pane);
   $('.plus', pane).addEventListener('click', () => pick.click());
   pick.addEventListener('change', async () => { for (const f of [...pick.files]) await addFile(s, f); pick.value = ''; ta.focus(); });
-  $('.f-folder', pane).addEventListener('click', () => ikili.openFolder(s.cwd));
+  // Alt satır: klasör, ortam ve dal düğmeleri birer menü açar.
+  $('.f-folder', pane).addEventListener('click', (ev) => {
+    const open = (id) => async () => { const r = await ikili.openWith(s.sid, id); if (!r.ok) toast(r.error || T('Açılamadı')); };
+    const has = (id) => A.openers.some((o) => o.id === id);
+    openMenu(ev.currentTarget, [
+      { label: T('Gezgin\'de göster'), onClick: () => ikili.openFolder(s.cwd) },
+      s.git.remote ? { label: T('Depoyu GitHub\'da aç'), onClick: () => ikili.openExternal(s.git.remote) } : null,
+      'hr',
+      { label: T('Yolu kopyala'), onClick: () => navigator.clipboard.writeText(s.cwd).then(() => toast(T('Yol kopyalandı.'))) },
+      { label: T('Klasörü değiştir…'), onClick: () => openPicker({ mode: 'change', sid: s.sid }) },
+      'hr',
+      has('terminal') ? { label: T('Terminalde aç'), onClick: open('terminal') } : null,
+      has('vscode') ? { label: T('VS Code\'da aç'), onClick: open('vscode') } : null,
+      has('cursor') ? { label: T('Cursor\'da aç'), onClick: open('cursor') } : null,
+    ], { up: true });
+  });
+  $('.f-local', pane).addEventListener('click', (ev) => {
+    openMenu(ev.currentTarget, [
+      { label: T('Yeni oturum'), sub: T('Aynı klasörde, aynı hesapla'), onClick: () => newSession(s.account, s.cwd) },
+      { label: T('Şu hesapla yeni oturum'), submenu: () => Object.entries(A.accounts).map(([aid, acc]) => ({
+        label: acc.label, sub: A.auth[aid] && A.auth[aid].loggedIn ? (A.auth[aid].email || T('giriş yapıldı')) : T('giriş yapılmadı'),
+        checked: aid === s.account, onClick: () => newSession(aid, s.cwd),
+      })) },
+    ], { up: true });
+  });
+  $('.f-branch', pane).addEventListener('click', (ev) => {
+    openMenu(ev.currentTarget, [
+      { label: T('Dal değiştir'), submenu: async () => {
+        const list = await ikili.branches(s.sid).catch(() => []);
+        if (!list.length) return [{ head: T('Başka dal yok') }];
+        return list.map((b) => ({ label: b, checked: b === s.git.branch, onClick: async () => {
+          if (b === s.git.branch) return;
+          const r = await ikili.switchBranch(s.sid, b);
+          if (!r.ok) { toast(r.error || T('Dal değiştirilemedi')); return; }
+          toast(T('{0} dalına geçildi.', b));
+          refreshGit(s);
+        } }));
+      } },
+      { label: T('Dal adını kopyala'), onClick: () => navigator.clipboard.writeText(s.git.branch || '').then(() => toast(T('Dal adı kopyalandı.'))) },
+    ], { up: true });
+  });
 
   // Model, efor ve izin kipi yazı kutusunun altından seçilir.
   $('.f-model', pane).addEventListener('click', (ev) => {

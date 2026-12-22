@@ -1,6 +1,6 @@
 'use strict';
-/* global A, $, el, btn, T, toast, icon, baseName, sessName, openMenu, askText, ikili, usagePeak, fmtReset, updateSession, exportConversation,
-   activate, closeSession, resetSession, ensureOpen, openPicker, openLogin, openUsage, openConversations, syncAll, requestNotify */
+/* global A, $, el, btn, T, toast, icon, sessName, openMenu, askText, ikili, usagePeak, fmtReset, sessionMenu,
+   activate, ensureOpen, openLogin, openUsage, syncAll, requestNotify */
 // Sol çubuk: tek oturum listesi (en son kullanılan üstte, hesap rengi noktayla),
 // en altta tek satırlık hesap seçici (giriş, kullanım, hesap yönetimi).
 
@@ -13,23 +13,7 @@ function sessionRow(s, n) {
   const more = el('span', 'more');
   more.append(icon('dots'));
   more.title = T('Oturum seçenekleri'); more.setAttribute('role', 'button'); more.setAttribute('aria-label', T('Oturum seçenekleri'));
-  more.addEventListener('click', (ev) => {
-    ev.stopPropagation();
-    openMenu(more, [
-      { head: `${acc.label} · ${baseName(s.cwd)}` },
-      { label: T('Yeni sohbet'), sub: T('Eskisi Sohbetler\'de durur'), onClick: () => resetSession(s) },
-      { label: T('Sohbetler'), sub: T('Bu klasördeki eski sohbetlere dön'), onClick: () => openConversations(s) },
-      'hr',
-      { label: T('Yeniden adlandır'), onClick: async () => { const t = await askText(T('Oturumun adı'), sessName(s)); if (t) updateSession(s, { title: t === baseName(s.cwd) ? '' : t }); } },
-      { label: s.pinned ? T('Sabitlemeyi kaldır') : T('Sabitle'), onClick: () => updateSession(s, { pinned: !s.pinned }) },
-      { label: T('Sohbeti dışa aktar'), sub: T('Markdown dosyası olarak indir'), onClick: () => exportConversation(s) },
-      'hr',
-      { label: T('Klasörü değiştir'), onClick: () => openPicker({ mode: 'change', sid: s.sid }) },
-      { label: T('Klasörü aç'), onClick: () => ikili.openFolder(s.cwd) },
-      'hr',
-      { label: T('Oturumu kapat'), danger: true, onClick: () => closeSession(s) },
-    ]);
-  });
+  more.addEventListener('click', (ev) => { ev.stopPropagation(); sessionMenu(s, more); });
   // Soldaki nokta oturumun hesabını gösterir.
   const dot = el('span', 'adot');
   dot.title = acc.label;
@@ -41,7 +25,8 @@ function renderSide() {
   const box = $('#groups');
   box.textContent = '';
   A.order = [];
-  const all = [...A.sess.values()];
+  const all = [...A.sess.values()].filter((s) => !s.archived);
+  const archived = [...A.sess.values()].filter((s) => s.archived);
   const section = (key, title, list) => {
     if (!list.length) return;
     const g = el('div', 'group' + (A.closedGroups.has(key) ? ' closed' : ''));
@@ -58,6 +43,7 @@ function renderSide() {
   // En son ileti gönderilen oturum en üstte.
   section('recent', T('Son oturumlar'), all.filter((s) => !s.pinned).sort((a, b) => (b.lastUsed || 0) - (a.lastUsed || 0)));
   if (!all.length) box.append(el('div', 'gempty', T('Oturum yok')));
+  section('arch', T('Arşiv'), archived);
 }
 
 // Kullanım halkası: hesabın en dolu sınırı.

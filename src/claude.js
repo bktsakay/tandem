@@ -73,9 +73,10 @@ function runOnce(account, args, timeoutMs = 20000) {
 
 class Chat {
   // on(event, payload): 'msg' (CLI iletisi), 'perm' (izin sorusu), 'permdone', 'state', 'exit'
-  constructor({ sid, account, cwd, resumeId, effort, model, on }) {
+  constructor({ sid, account, cwd, resumeId, effort, model, fork, on }) {
     this.sid = sid; this.account = account; this.cwd = cwd; this.on = on;
     this.effort = effort || null;      // null = Claude Code'un varsayılanı
+    this.fork = !!fork;                // dallandırılmış oturum: ilk açılışta sohbet yeni kimlikle kopyalanır
     this.choice = model || null;       // kullanıcının seçtiği model (null = varsayılan); yeniden açılışta korunur
     this.spawnEffort = null;           // çalışan sürecin açıldığı efor
     this.claudeId = resumeId || null;
@@ -94,7 +95,7 @@ class Chat {
   state() {
     return {
       running: this.running, busy: this.busy, model: this.model, mode: this.mode, models: this.models,
-      rc: this.rc, claudeId: this.claudeId, cwd: this.cwd, effort: this.effort, choice: this.choice,
+      rc: this.rc, claudeId: this.claudeId, cwd: this.cwd, effort: this.effort, choice: this.choice, fork: this.fork,
       perms: [...this.perms.values()],
     };
   }
@@ -109,6 +110,7 @@ class Chat {
     // Süren sohbet varsa oradan devam et (kimlik UUID değilse ya da önceki deneme başarısızsa yeni sohbet).
     const resume = this.claudeId && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(this.claudeId) ? this.claudeId : null;
     if (resume) args.push('--resume', resume);
+    if (resume && this.fork) args.push('--fork-session');
     // Efor yalnız açılışta verilebiliyor (--effort); değişince süreç sohbete devam ederek yeniden açılır.
     if (this.effort) args.push('--effort', this.effort);
     if (this.choice) args.push('--model', this.choice);
@@ -228,6 +230,7 @@ class Chat {
     }
     if (m.type === 'assistant' || m.type === 'result' || m.type === 'stream_event') this.gotTurn = true;
     if (m.type === 'system' && m.subtype === 'init') {
+      if (this.fork && m.session_id && m.session_id !== this.claudeId) this.fork = false; // dal kendi kimliğini aldı
       this.claudeId = m.session_id || this.claudeId;
       this.model = m.model || this.model;
       this.mode = m.permissionMode || this.mode;

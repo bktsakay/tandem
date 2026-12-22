@@ -20,8 +20,12 @@ async function gitInfo(cwd) {
   const branch = ((await git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD'])) || '').trim();
   if (!branch) return {};
   const stat = (await git(cwd, ['diff', '--shortstat', 'HEAD'])) || '';
+  // GitHub deposuysa tarayıcıda açılabilecek adresi (alt satırdaki klasör menüsü için).
+  const remoteRaw = ((await git(cwd, ['remote', 'get-url', 'origin'])) || '').trim();
+  const gh = /github\.com[:/]([\w.-]+)\/([\w.-]+?)(?:\.git)?$/.exec(remoteRaw);
   return {
     branch,
+    remote: gh ? `https://github.com/${gh[1]}/${gh[2]}` : null,
     added: Number((/(\d+) insertion/.exec(stat) || [])[1] || 0),
     removed: Number((/(\d+) deletion/.exec(stat) || [])[1] || 0),
   };
@@ -166,6 +170,21 @@ function loadConversation(configDir, cwd, id, slimToolResults) {
   return out.slice(-3000);
 }
 
+// Yerel dallar (alt satırdaki dal menüsü) ve dal değiştirme.
+async function listBranches(cwd) {
+  const out = await git(cwd, ['branch', '--format=%(refname:short)', '--sort=-committerdate']);
+  return out ? out.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 40) : [];
+}
+async function switchBranch(cwd, branch) {
+  const all = await listBranches(cwd);
+  if (!all.includes(branch)) return { ok: false, error: 'Dal bulunamadı.' };
+  return new Promise((resolve) => {
+    execFile('git', ['-C', cwd, 'switch', branch], { timeout: 15000, windowsHide: true }, (err, out, stderr) => {
+      resolve(err ? { ok: false, error: String(stderr || err.message).trim().split('\n').slice(0, 3).join(' ') } : { ok: true });
+    });
+  });
+}
+
 // Klasörün talimat dosyası (CLAUDE.md) ve Claude Code'un o klasör için tuttuğu bellek klasörü.
 function projectInfo(configDir, cwd) {
   const instr = ['CLAUDE.md', path.join('.claude', 'CLAUDE.md')].map((f) => path.join(cwd, f)).find((f) => { try { return fs.statSync(f).isFile(); } catch { return false; } }) || null;
@@ -175,4 +194,4 @@ function projectInfo(configDir, cwd) {
   return { instructions: instr, memory };
 }
 
-module.exports = { gitInfo, fileDiff, searchFiles, listConversations, loadConversation, projectInfo };
+module.exports = { gitInfo, fileDiff, searchFiles, listConversations, loadConversation, projectInfo, listBranches, switchBranch };
