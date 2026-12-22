@@ -38,6 +38,15 @@ public class DuoWindow : Form
     static extern bool ShowWindow(IntPtr hwnd, int cmd);
     [DllImport("user32.dll")]
     static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    static extern int SetCurrentProcessExplicitAppUserModelID(string id);
+
+    // Gorev cubugu bu sureci "PowerShell" olarak degil, kendi kimligiyle tanisin:
+    // boylece dugmede pencerenin kendi simgesi gorunur ve PowerShell pencereleriyle gruplanmaz.
+    public static void Prepare()
+    {
+        try { SetCurrentProcessExplicitAppUserModelID("bktsakay.ClaudeDuo"); } catch { }
+    }
 
     readonly WebView2 view = new WebView2();
     readonly string url;
@@ -231,5 +240,6 @@ public class DuoWindow : Form
 
 Add-Type -TypeDefinition $source -ReferencedAssemblies @('System.Windows.Forms', 'System.Drawing', $core, $forms)
 [System.Windows.Forms.Application]::EnableVisualStyles()
+[DuoWindow]::Prepare()
 $form = New-Object DuoWindow($Url, $DataDir, $Icon)
 [System.Windows.Forms.Application]::Run($form)
