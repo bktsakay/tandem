@@ -1,5 +1,5 @@
 'use strict';
-/* global A, $, el, btn, T, toast, icon, sessName, baseName, sparkSvg, newSession, updateSession, openMenu, askText, ikili, usagePeak, fmtReset, sessionMenu,
+/* global A, $, el, btn, T, toast, icon, sessName, baseName, sparkSvg, newSession, updateSession, openOldConversation, openMenu, askText, ikili, usagePeak, fmtReset, sessionMenu,
    activate, deactivate, ensureOpen, openLogin, openUsage, syncAll, requestNotify, notifyRaw */
 // Sol çubuk: tek oturum listesi (en son kullanılan üstte, hesap rengi noktayla),
 // en altta tek satırlık hesap seçici (giriş, kullanım, hesap yönetimi).
@@ -70,20 +70,52 @@ function wireDropZone(g, key) {
   });
 }
 
+// ---------- Claude Code'un eski sohbetleri (sol çubukta) ----------
+// Hesabın bu bilgisayardaki Claude Code sohbetleri proje gruplarının altında, henüz açılmamış satırlar olarak
+// görünür; tıklanınca Tandem oturumuna dönüşür. Liste Claude Code'un kendi kayıtlarından okunur.
+A.codeConvs = {};          // hesap -> sohbetler
+A.openGroups = new Set();  // yalnız eski sohbet içeren (varsayılan kapalı) gruplardan açılanlar
+A.moreGroups = new Set();  // tüm sohbetleri gösterilen gruplar
+const codeAt = {};
+async function refreshCodeConvs(aid, force) {
+  if (A.settings.showCodeConvs === false || !A.accounts[aid]) return;
+  if (!force && codeAt[aid] && Date.now() - codeAt[aid] < 60000) return;
+  codeAt[aid] = Date.now();
+  const r = await ikili.allConversations(aid).catch(() => null);
+  if (r && r.ok) { A.codeConvs[aid] = r.items; if (aid === A.current) renderSide(); }
+}
+const shortAgo = (ms) => {
+  const d = Math.floor((Date.now() - ms) / 864e5);
+  if (d < 1) return T('bugün');
+  if (d < 30) return T('{0} g', d);
+  return d < 365 ? T('{0} ay', Math.floor(d / 30)) : T('{0} y', Math.floor(d / 365));
+};
+function codeRow(c) {
+  const row = btn('srow old', null, () => openOldConversation(c, A.current));
+  row.title = `${c.title}\n${c.cwd}\n${T('Claude Code sohbeti: tıklayınca burada açılır')}`;
+  row.append(el('span', 'adot hollow'), el('span', 'nm', c.title), el('span', 'when', shortAgo(c.mtime)));
+  return row;
+}
+const projKey = (cwd) => cwd.replace(/[\\/]+$/, '').toLowerCase();
+
 function renderSide() {
   const box = $('#groups');
   box.textContent = '';
   A.order = [];
-  // Arama: ad ya da klasörde geçen oturumlar, tüm hesaplardan.
+  const convs = (A.settings.showCodeConvs === false ? [] : (A.codeConvs[A.current] || [])).filter((c) => !c.openSid && c.exists);
+  // Arama: ad ya da klasörde geçen oturumlar (tüm hesaplardan) ve seçili hesabın eski sohbetleri.
   const q = A.query.trim().toLocaleLowerCase('tr');
   if (q) {
-    const hits = [...A.sess.values()].filter((s) => (sessName(s) + ' ' + s.cwd).toLocaleLowerCase('tr').includes(q)).sort((a, b) => (b.lastUsed || 0) - (a.lastUsed || 0));
-    if (!hits.length) { box.append(el('div', 'gempty', T('Eşleşen oturum yok'))); return; }
+    const has = (t) => t.toLocaleLowerCase('tr').includes(q);
+    const hits = [...A.sess.values()].filter((s) => has(sessName(s) + ' ' + s.cwd)).sort((a, b) => (b.lastUsed || 0) - (a.lastUsed || 0));
+    const old = convs.filter((c) => has(c.title + ' ' + c.cwd)).slice(0, 30);
+    if (!hits.length && !old.length) { box.append(el('div', 'gempty', T('Eşleşen oturum yok'))); return; }
     const g = el('div', 'group');
     const head = el('div', 'ghead');
-    head.append(el('span', 'gtoggle', T('{0} sonuç', hits.length)));
+    head.append(el('span', 'gtoggle', T('{0} sonuç', hits.length + old.length)));
     g.append(head);
     for (const s of hits) { A.order.push(s.sid); g.append(sessionRow(s, A.order.length)); }
+    for (const c of old) g.append(codeRow(c));
     box.append(g);
     return;
   }
@@ -91,13 +123,21 @@ function renderSide() {
   const mine = [...A.sess.values()].filter((s) => s.account === A.current);
   const all = mine.filter((s) => !s.archived);
   const archived = mine.filter((s) => s.archived);
+  // opts.old: gruba eklenecek eski sohbetler. Yalnız eski sohbet içeren grup kapalı başlar.
   const section = (key, title, list, opts = {}) => {
-    if (!list.length && !opts.dropHint) return;
-    const g = el('div', 'group' + (A.closedGroups.has(key) ? ' closed' : ''));
+    const old = opts.old || [];
+    if (!list.length && !old.length) return;
+    const codeOnly = !list.length;
+    const closed = codeOnly ? !A.openGroups.has(key) : A.closedGroups.has(key);
+    const g = el('div', 'group' + (closed ? ' closed' : ''));
     wireDropZone(g, key);
     const head = el('div', 'ghead');
-    const tg = btn('gtoggle', null, () => { if (A.closedGroups.has(key)) A.closedGroups.delete(key); else A.closedGroups.add(key); renderSide(); });
-    tg.setAttribute('aria-expanded', String(!A.closedGroups.has(key)));
+    const tg = btn('gtoggle', null, () => {
+      const set = codeOnly ? A.openGroups : A.closedGroups;
+      if (set.has(key)) set.delete(key); else set.add(key);
+      renderSide();
+    });
+    tg.setAttribute('aria-expanded', String(!closed));
     tg.append(title, icon('chev'));
     if (opts.title) tg.title = opts.title;
     head.append(tg);
@@ -109,6 +149,14 @@ function renderSide() {
     }
     g.append(head);
     for (const s of list) { A.order.push(s.sid); g.append(sessionRow(s, A.order.length)); }
+    if (!closed) {
+      const full = A.moreGroups.has(key);
+      for (const c of (full ? old : old.slice(0, 5))) g.append(codeRow(c));
+      if (old.length > 5) {
+        const more = btn('srow morerow', full ? T('Daha az göster') : T('{0} sohbet daha', old.length - 5), () => { if (full) A.moreGroups.delete(key); else A.moreGroups.add(key); renderSide(); });
+        g.append(more);
+      }
+    }
     box.append(g);
   };
   const byRecent = (a, b) => (b.lastUsed || 0) - (a.lastUsed || 0);
@@ -117,18 +165,19 @@ function renderSide() {
   const rank = (s) => { const i = order.indexOf(s.sid); return i === -1 ? 1e6 : i; };
   section('pin', T('Sabitlenmiş'), all.filter((s) => s.pinned).sort((a, b) => rank(a) - rank(b) || byRecent(a, b)));
   const rest = all.filter((s) => !s.pinned).sort(byRecent);
-  if (A.settings.groupByProject === false) section('recent', T('Son oturumlar'), rest);
-  else {
-    // Projeye (klasöre) göre gruplar; en son kullanılan proje üstte.
+  if (A.settings.groupByProject === false) {
+    section('recent', T('Son oturumlar'), rest);
+    section('code', T('Claude Code sohbetleri'), [], { old: convs });
+  } else {
+    // Projeye (klasöre) göre gruplar; en son çalışılan proje üstte.
     const groups = new Map();
-    for (const s of rest) {
-      const key = s.cwd.replace(/[\\/]+$/, '').toLowerCase();
-      if (!groups.has(key)) groups.set(key, { cwd: s.cwd, list: [] });
-      groups.get(key).list.push(s);
-    }
-    for (const [key, gr] of groups) section('p:' + key, baseName(gr.cwd), gr.list, { title: gr.cwd, cwd: gr.cwd });
+    const group = (cwd) => { const key = projKey(cwd); if (!groups.has(key)) groups.set(key, { cwd, list: [], old: [], last: 0 }); return groups.get(key); };
+    for (const s of rest) { const g = group(s.cwd); g.list.push(s); g.last = Math.max(g.last, s.lastUsed || 0); }
+    for (const c of convs) { const g = group(c.cwd); g.old.push(c); g.last = Math.max(g.last, c.mtime || 0); }
+    const sorted = [...groups.entries()].sort((a, b) => (b[1].list.length > 0) - (a[1].list.length > 0) || b[1].last - a[1].last);
+    for (const [key, gr] of sorted) section('p:' + key, baseName(gr.cwd), gr.list, { title: gr.cwd, cwd: gr.cwd, old: gr.old });
   }
-  if (!all.length) box.append(el('div', 'gempty', T('Oturum yok')));
+  if (!all.length && !convs.length) box.append(el('div', 'gempty', T('Oturum yok')));
   section('arch', T('Arşiv'), archived);
 }
 
@@ -189,6 +238,7 @@ function renderAccounts() {
 function selectAccount(aid) {
   A.current = aid;
   ikili.saveSettings({ account: aid });
+  refreshCodeConvs(aid);
   const cur = A.sess.get(A.activeSid);
   if (cur && cur.account === aid) { syncAll(); return; }
   const next = [...A.sess.values()].filter((s) => s.account === aid && !s.archived).sort((a, b) => (b.lastUsed || 0) - (a.lastUsed || 0))[0];

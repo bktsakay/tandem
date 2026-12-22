@@ -85,6 +85,7 @@ async function closeSession(s) {
   s.pane.remove();
   splitOnRemove(s.sid);
   A.sess.delete(s.sid);
+  refreshCodeConvs(s.account, true); // kapanan oturumun sohbeti eski sohbetler listesine döner
   if (A.activeSid === s.sid) {
     const next = [...A.sess.values()].filter((x) => x.account === s.account && !x.archived).sort((a, b) => (b.lastUsed || 0) - (a.lastUsed || 0))[0];
     if (next) activate(next.sid); else deactivate();

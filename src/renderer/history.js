@@ -1,5 +1,5 @@
 'use strict';
-/* global A, $, el, btn, T, icon, toast, baseName, locale, ikili, activate, newSession, resumeConversation, fmtAgo */
+/* global A, $, el, btn, T, icon, toast, baseName, locale, ikili, activate, newSession, resumeConversation, updateSession, refreshCodeConvs, fmtAgo */
 // Claude Code sohbetleri: hesabın bu bilgisayardaki tüm eski sohbetleri (her klasörden). Bir sohbete tıklayınca
 // o klasörde yeni bir oturum açılır ve sohbet kaldığı yerden sürer. Kayıtlar Claude Code'un kendi dosyalarından okunur.
 
@@ -22,7 +22,7 @@ function renderAllConversations() {
     head.title = g.cwd;
     list.append(head);
     for (const c of g.list) {
-      const row = btn('conv', null, () => openOldConversation(c));
+      const row = btn('conv', null, () => openOldConversation(c, hist.aid));
       const when = Date.now() - c.mtime < 7 * 864e5 ? fmtAgo(c.mtime) : new Date(c.mtime).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
       row.append(el('span', 'ct', c.title), el('span', 'cw', c.openSid ? T('açık') + ' · ' + when : (c.exists ? when : T('klasör bulunamadı'))));
       if (!c.exists && !c.openSid) { row.disabled = true; row.title = T('Bu sohbetin klasörü artık yok: {0}', c.cwd); }
@@ -31,11 +31,17 @@ function renderAllConversations() {
   }
 }
 
-async function openOldConversation(c) {
+// Eski sohbeti kendi klasöründe yeni bir Tandem oturumu olarak açar (zaten açıksa ona geçer).
+async function openOldConversation(c, aid) {
   closeAllConversations();
   if (c.openSid && A.sess.has(c.openSid)) { activate(c.openSid); return; }
-  const s = await newSession(hist.aid, c.cwd);
-  if (s) await resumeConversation(s, c.id);
+  const s = await newSession(aid, c.cwd);
+  if (s) {
+    await resumeConversation(s, c.id);
+    // Oturum, sohbetin Claude Code'daki adını taşır.
+    if (c.title && c.title !== '(başlıksız sohbet)') await updateSession(s, { title: c.title.slice(0, 60) });
+  }
+  refreshCodeConvs(aid, true); // açılan sohbet soldaki eski sohbetler listesinden düşer
 }
 
 async function loadAllConversations(aid) {

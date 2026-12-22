@@ -114,11 +114,15 @@ const userText = (o) => {
   return c.filter((b) => b.type === 'text' && !/^\s*</.test(b.text)).map((b) => b.text).join('\n');
 };
 
-// Sohbetin başlığı: son yazılan istem (dosyanın sonunda) ya da ilk kullanıcı iletisi.
+// Sohbetin başlığı: Claude Code'daki oturum adı (varsa), yoksa son yazılan istem ya da ilk kullanıcı iletisi.
 function conversationTitle(file, size) {
   let title = '';
   try {
-    const tail = readChunk(file, Math.max(0, size - 48 * 1024), 48 * 1024);
+    const tail = readChunk(file, Math.max(0, size - 96 * 1024), 96 * 1024);
+    // Oturum adı kayda "custom-title" satırı olarak yazılır; en sonuncusu geçerlidir.
+    const named = [...tail.matchAll(/"type":"custom-title","customTitle":("(?:[^"\\]|\\.)*")/g)].pop()
+      || (size > 96 * 1024 ? [...readChunk(file, 0, 256 * 1024).matchAll(/"type":"custom-title","customTitle":("(?:[^"\\]|\\.)*")/g)].pop() : null);
+    if (named) { const t = String(JSON.parse(named[1]) || '').replace(/\s+/g, ' ').trim(); if (t) return t.slice(0, 120); }
     const m = [...tail.matchAll(/"type":"last-prompt","lastPrompt":("(?:[^"\\]|\\.)*")/g)].pop();
     if (m) title = JSON.parse(m[1]);
     if (!title) {

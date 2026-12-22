@@ -165,7 +165,7 @@ function stopAccountChats(accountId) {
 function newSession(body) {
   if (!ACCOUNTS[body.account]) return { ok: false, error: 'Bilinmeyen hesap.' };
   if (typeof body.cwd !== 'string' || !isDir(body.cwd)) return { ok: false, error: 'Klasör bulunamadı: ' + body.cwd };
-  if (store.sessions.length >= 24) return { ok: false, error: 'En çok 24 oturum açılabilir.' };
+  if (store.sessions.length >= 60) return { ok: false, error: 'En çok 60 oturum açılabilir. Kullanmadıklarını silebilirsin.' };
   const meta = { sid: crypto.randomBytes(5).toString('hex'), account: body.account, cwd: path.resolve(body.cwd), claudeId: null, lastUsed: Date.now() };
   store.sessions.push(meta);
   store.active = meta.sid;
@@ -455,6 +455,7 @@ async function api(p, body) {
       if ([90, 100, 110, 125].includes(body.zoom)) store.settings.zoom = body.zoom;
       if (typeof body.confirmClose === 'boolean') store.settings.confirmClose = body.confirmClose;
       if (typeof body.groupByProject === 'boolean') store.settings.groupByProject = body.groupByProject;
+      if (typeof body.showCodeConvs === 'boolean') store.settings.showCodeConvs = body.showCodeConvs;
       if (['dark', 'light', 'system'].includes(body.theme)) store.settings.theme = body.theme;
       if (['narrow', 'normal', 'wide', 'full'].includes(body.chatWidth)) store.settings.chatWidth = body.chatWidth;
       saveStore();
@@ -479,7 +480,7 @@ async function api(p, body) {
       const meta = findSession(sid);
       if (!meta) return { ok: false, error: 'Oturum bulunamadı.' };
       if (!meta.claudeId) return { ok: false, error: 'Dallandırmak için önce bu sohbette en az bir ileti olmalı.' };
-      if (store.sessions.length >= 24) return { ok: false, error: 'En çok 24 oturum açılabilir.' };
+      if (store.sessions.length >= 60) return { ok: false, error: 'En çok 60 oturum açılabilir. Kullanmadıklarını silebilirsin.' };
       const copy = { sid: crypto.randomBytes(5).toString('hex'), account: meta.account, cwd: meta.cwd, claudeId: meta.claudeId, fork: true,
         title: null, autoTitle: ((meta.title || meta.autoTitle || path.basename(meta.cwd)) + ' (dal)').slice(0, 60), effort: meta.effort || null, model: meta.model || null, lastUsed: Date.now() };
       try { fs.copyFileSync(histFile(sid), histFile(copy.sid)); } catch { /* geçmiş yoksa boş başlar */ }

@@ -235,7 +235,7 @@ async function main() {
     }
   }, true);
   window.addEventListener('resize', closeMenu);
-  window.addEventListener('focus', () => { const s = A.sess.get(A.activeSid); if (s && s.unread) { s.unread = false; syncAll(); } });
+  window.addEventListener('focus', () => { const s = A.sess.get(A.activeSid); if (s && s.unread) { s.unread = false; syncAll(); } refreshCodeConvs(A.current); });
   // Pencereye bölme dışında bırakılan dosya sayfayı değiştirmesin.
   window.addEventListener('dragover', (ev) => ev.preventDefault());
   window.addEventListener('drop', (ev) => ev.preventDefault());
@@ -246,6 +246,7 @@ async function main() {
 
   if (!init.claudeFound) toast(T('claude komutu bulunamadı. Önce Claude Code\'u kur.'));
   syncAll();
+  refreshCodeConvs(A.current);
   for (const aid of Object.keys(A.accounts)) refreshAuth(aid);
   // Kullanım halkaları ara sıra tazelenir.
   setInterval(() => { for (const aid of Object.keys(A.accounts)) refreshUsage(aid); }, 10 * 60 * 1000);

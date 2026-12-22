@@ -130,6 +130,9 @@ const EN = {
   'klasör bulunamadı': 'folder not found', 'Bu sohbetin klasörü artık yok: {0}': 'The folder of this conversation no longer exists: {0}',
   'Sohbetler okunamadı.': 'Could not read the conversations.', 'Sohbetlerde ara…': 'Search conversations…', 'Sohbetlerde ara': 'Search conversations',
   'Bir sohbete tıklayınca kendi klasöründe yeni bir oturum açılır ve sohbet kaldığı yerden sürer. Sohbetler hesaplar arasında taşınmaz.': 'Clicking a conversation opens a new session in its own folder and continues where it left off. Conversations do not move between accounts.',
+  'bugün': 'today', '{0} g': '{0}d', '{0} ay': '{0}mo', '{0} y': '{0}y', 'Claude Code sohbeti: tıklayınca burada açılır': 'Claude Code conversation: click to open it here',
+  'Daha az göster': 'Show fewer', '{0} sohbet daha': '{0} more conversations', 'Claude Code sohbetlerini sol çubukta göster': 'Show Claude Code conversations in the sidebar',
+  'Hesabın bu bilgisayardaki eski sohbetleri proje gruplarının altında listelenir': 'The account\'s earlier conversations on this computer are listed under their project groups',
   // dosya görünümü
   'Yolu kopyala': 'Copy path', 'Yol kopyalandı.': 'Path copied.', 'Son kayda göre değişiklikler': 'Changes since the last commit',
   'Dosyanın tamamı': 'Whole file', '{0} satır': '{0} lines',

@@ -87,8 +87,9 @@ Elle kurmak istersen: `npm install`, `npm run pencere`, sonra `npm run kisayol`.
   son kayda göre eklenen / silinen satırlar gösterilir.
 - **Sağ tık menüsü:** tarayıcının menüsü yerine tıklanan yere göre uygulamanın kendi menüsü (oturum seçenekleri, kes / kopyala /
   yapıştır, iletiyi ya da kodu kopyala, terminalde kopyala / yapıştır).
-- **Claude Code sohbetleri:** sol çubuktaki düğme, hesabın bu bilgisayardaki tüm eski Claude Code sohbetlerini (her klasörden)
-  listeler. Bir sohbete tıklayınca kendi klasöründe bir oturum açılır ve sohbet kaldığı yerden sürer.
+- **Claude Code sohbetleri:** hesabın bu bilgisayardaki eski Claude Code sohbetleri sol çubukta, proje gruplarının altında
+  Claude Code'daki adlarıyla listelenir (Ayarlar › Genel'den kapatılabilir). Bir sohbete tıklayınca kendi klasöründe bir oturum
+  açılır ve sohbet kaldığı yerden sürer. Sol çubuktaki "Claude Code sohbetleri" düğmesi hepsini aranabilir bir pencerede gösterir.
 - **Proje grupları:** sol çubukta oturumlar klasör adının altında toplanır; başlıktaki `+` aynı klasörde yeni oturum açar.
   Çalışan oturumda kıvılcım, yanıt bekleyende sarı rozet görünür. Oturumu "Sabitlenmiş" bölümüne sürükleyerek sabitler ve sıralarsın.
 - **Yan yana görünüm (Ctrl+\\):** iki oturum aynı anda görünür; tıkladığın bölme etkin olur.
