@@ -21,6 +21,8 @@ if (args[0] === 'auth') {
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
 const sid = (args.includes('--resume') ? args[args.indexOf('--resume') + 1] : null) || require('crypto').randomUUID();
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// 240x135 damalı PNG.
+const TINY_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAPAAAACHCAIAAACnEEO8AAACBUlEQVR42u3cMQ0AIAxFQYQxIwx1iGBGBwoYm6bkkgp4+bm57awRdH3uoNOs+XXN0JqBNrRmoOHQDDQcmoHWDLShNQNtaM1Aw6EZaDg0A60ZaENrBtrQmoGGQzPQcGgGWjPQhtYMtKE1Aw2HZqA1awZaM9CG1gy0oTUDDYdmoDVrBloz0IbWXAe0OTT/1Ay0ZqANrRloODQDDYdmoDUDbWjNQBtaM9BwaAYaDs1Aawba0JqBNrRmoOHQDDQcmoHWDLShNQNtaM1Aw6EZaDg0A60ZaENrBtrQmoGGQzPQmjUDrRloQ2suBNocmj1rNLRmoOHQDDQcmoHWDLShNQNtaM1Aw6EZaDg0A60ZaENrBtrQmoGGQzPQcGgGWjPQhtYMtKE1Aw2HZqA1awZaM9CG1gy0oTUDDYdmoDVrBloz0IbWDLShNaeANodmzxoNrRloODQDDYdmoDUDbWjNQBtaM9BwaAYaDs1Aawba0JqBNrRmoOHQDDQcmoHWDLShNQNtaM1Aw6EZaM2agdYMtKE1A21ozUDDoRlozZqB1gy0oTUDbWjNKaDNodmzRkNrBhoOzUDDoRlozUAbWjPQhtYMNByagYZDM9CagTa0ZqANrRloODQDDYdmoDUDbWjNQBtaM9BwaAZas2agNQNtaM1AG1oz0HBoBlqzZqA1A21ozUAbWnNG8wUh4f8ReJ9pUQAAAABJRU5ErkJggg==';
 const pending = new Map();
 let n = 0;
 let stopped = false; // 'interrupt' gelince true olur; bekleyen tur bunu görüp biter
@@ -55,6 +57,25 @@ async function turn(msg) {
     await streamText('Birazdan kapanacağım.');
     process.stderr.write('sahte hata: süreç çöktü\n');
     process.exit(3);
+  }
+  if (/argümanlar/.test(text)) { // sürecin hangi bayraklarla açıldığını bildirir
+    await streamText('ARGS ' + JSON.stringify(args));
+    out({ type: 'result', subtype: 'success', is_error: false, result: 'ok', duration_ms: 300, num_turns: 1 });
+    return;
+  }
+  const show = /resim göster (\S[^\n]*)/.exec(text);
+  if (show) { // yanıtta görsel: yerel dosya, uzak adres, olmayan dosya ve ağ yolu
+    await streamText('Görsel aşağıda:\n\n![Sahte grafik](' + show[1].trim() + ')\n\nUzak: ![uzak görsel](https://example.com/uzak.png?k=gizli)\n\nYok: ![yok](C:/olmayan-klasor/yok.png)\n\nAğ: ![ağ](\\\\ag-sunucusu\\paylasim\\a.png)\n\nBitti.');
+    out({ type: 'result', subtype: 'success', is_error: false, result: 'ok', duration_ms: 600, num_turns: 1 });
+    return;
+  }
+  if (/ekran/.test(text)) { // araç sonucu görsel içerir (ör. okunan resim)
+    out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'tu-img', name: 'Read', input: { file_path: path.join(process.cwd(), 'ekran.png') } }] }, parent_tool_use_id: null, session_id: sid });
+    await wait(80);
+    out({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu-img', content: [{ type: 'text', text: 'ekran.png okundu' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: TINY_PNG } }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: Buffer.from('<script>alert(1)</script>').toString('base64') } }] }] }, parent_tool_use_id: null, session_id: sid });
+    await streamText('Ekran görüntüsünü okudum.');
+    out({ type: 'result', subtype: 'success', is_error: false, result: 'ok', duration_ms: 500, num_turns: 1 });
+    return;
   }
   if (/biçim/.test(text)) { // çizici sınaması: HTML, uzun satır, tablo, iç içe liste
     const long = 'x'.repeat(400);
@@ -147,6 +168,8 @@ process.stdin.on('data', (d) => {
       if (st === 'get_context_usage') response = { percentage: 12, totalTokens: 118320, maxTokens: 1000000, model: 'claude-opus-5-5', isAutoCompactEnabled: true, categories: [{ name: 'System prompt', tokens: 1964 }, { name: 'System tools', tokens: 11396 }, { name: 'System tools (deferred)', tokens: 15994 }, { name: 'MCP tools', tokens: 8200 }, { name: 'Memory files', tokens: 2893 }, { name: 'Skills', tokens: 2067 }, { name: 'Messages', tokens: 58800 }, { name: 'Autocompact buffer', tokens: 33000 }, { name: 'Free space', tokens: 881680 }], memoryFiles: [{ path: 'C:/proje/CLAUDE.md', type: 'Project', tokens: 2100 }, { path: 'C:/Users/x/.claude/CLAUDE.md', type: 'User', tokens: 793 }], mcpTools: [{ name: 'create_issue', serverName: 'github', tokens: 5200 }, { name: 'list_prs', serverName: 'github', tokens: 3000 }], agents: [], skills: { skillFrontmatter: [{ name: 'code-review', source: 'project', tokens: 1200 }, { name: 'upscale', source: 'project', tokens: 867 }] }, messageBreakdown: { userMessageTokens: 4200, assistantMessageTokens: 21000, toolCallTokens: 9600, toolResultTokens: 24000, attachmentTokens: 0 } };
       if (st === 'mcp_status') response = { mcpServers: [{ name: 'github', status: 'connected', tools: [{}, {}, {}] }, { name: 'veritabani', status: 'failed', tools: [] }] };
       if (st === 'remote_control') response = m.request.enabled ? { session_url: 'https://claude.ai/code/session_TEST', bridge_session_id: 'x' } : {};
+      // Gerçek CLI gibi: bilinmeyen model kimliği reddedilir.
+      if (st === 'set_model' && /yok/.test(m.request.model)) { out({ type: 'control_response', response: { subtype: 'error', request_id: m.request_id, error: `Model '${m.request.model}' not found` } }); continue; }
       out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response } });
     } else if (m.type === 'control_response') {
       const r = m.response; const f = pending.get(r.request_id); if (f) { pending.delete(r.request_id); f(r.response); }

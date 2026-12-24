@@ -402,3 +402,24 @@ test('bozuk geçmiş satırı ve geçersiz istekler sunucuyu düşürmez', async
   assert.ok(Array.isArray(init.prompts) && init.sessions.length === 1, 'kayıtlı istemler ya da oturum listesi kirlendi');
   assert.equal(fs.existsSync(path.join(dir, 'veri', 'hata.log')), false, 'beklenmeyen hata günlüğe düştü: ' + (fs.existsSync(path.join(dir, 'veri', 'hata.log')) ? fs.readFileSync(path.join(dir, 'veri', 'hata.log'), 'utf8').slice(0, 600) : ''));
 });
+
+test('listede olmayan model kimliği seçilebilir; olmayan ve geçersiz ad reddedilir', async (t) => {
+  const dir = tmpDir(); const cwd = path.join(dir, 'proje'); fs.mkdirSync(cwd, { recursive: true });
+  let app = await startApp({ dir, store: { accounts: accountsFor(dir), sessions: [], active: null, recents: [] } });
+  t.after(() => app.stop());
+  const sid = (await app.post('/api/new', { account: 'a1', cwd })).session.sid;
+  assert.equal((await app.post('/api/model', { sid, model: 'claude-opus-5-6' })).ok, true);
+  assert.equal((await app.get('/api/init')).sessions[0].model, 'claude-opus-5-6', 'seçim saklanmadı');
+  const missing = await app.post('/api/model', { sid, model: 'yok-model-1' });
+  assert.equal(missing.ok, false);
+  assert.match(missing.error, /not found/);
+  for (const bad of ['', 'a b', '../x', 'x"y', 'a'.repeat(101)]) assert.equal((await app.post('/api/model', { sid, model: bad })).ok, false, bad.slice(0, 20));
+  assert.equal((await app.get('/api/init')).sessions[0].model, 'claude-opus-5-6', 'reddedilen ad seçimi değiştirdi');
+  // Uygulama yeniden açılınca süreç seçilen modelle başlar.
+  await app.stop();
+  app = await startApp({ dir });
+  await app.post('/api/send', { sid, text: 'argümanlar' });
+  const said = await app.waitFor((m) => m.t === 'ev' && m.id === sid && m.m.type === 'assistant' && JSON.stringify(m.m).includes('ARGS'));
+  const args = JSON.parse(said.m.message.content[0].text.slice(5));
+  assert.equal(args[args.indexOf('--model') + 1], 'claude-opus-5-6');
+});

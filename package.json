@@ -9,7 +9,7 @@
   "private": true,
   "scripts": {
     "start": "node src/server.js",
-    "test": "node --test test/unit.test.js test/app.test.js",
+    "test": "node --test test/unit.test.js test/app.test.js test/images.test.js",
     "test:ui": "node test/ui/sweep.js",
     "kisayol": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/kisayol-olustur.ps1",
     "pencere": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/webview2-indir.ps1"

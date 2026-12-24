@@ -85,7 +85,7 @@ function closeFind(s) {
 }
 
 // ---------- görsel önizleme ----------
-function openLightbox(src, alt) {
+function openLightbox(src, alt, file) {
   let box = $('#lightbox');
   if (!box) {
     box = el('div', 'lightbox'); box.id = 'lightbox';
@@ -99,6 +99,7 @@ function openLightbox(src, alt) {
   }
   const img = $('img', box);
   img.src = src; img.alt = alt || '';
+  if (file) img.dataset.path = file; else delete img.dataset.path; // sağ tık menüsü asıl dosyayı bilsin
   box.hidden = false;
 }
 function closeLightbox() {
@@ -108,6 +109,12 @@ function closeLightbox() {
   $('img', box).removeAttribute('src');
   return true;
 }
+
+// Görsele tıklayınca büyük önizleme (sohbet, ekler, araç sonuçları ve sağ paneldeki görev ayrıntısı).
+document.addEventListener('click', (ev) => {
+  const img = ev.target.closest && ev.target.closest('.thumbs img, .att img, img.mdimg, img.timg');
+  if (img && img.src) openLightbox(img.src, img.alt, img.dataset.path);
+});
 
 // ---------- bölmeye bağlama ----------
 function wireChatNav(s) {
@@ -136,12 +143,6 @@ function wireChatNav(s) {
   input.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter') { ev.preventDefault(); showFindMatch(s, ev.shiftKey ? -1 : 1); }
     if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeFind(s); }
-  });
-
-  // Görsele tıklayınca büyük önizleme.
-  s.pane.addEventListener('click', (ev) => {
-    const img = ev.target.closest && ev.target.closest('.thumbs img, .att img');
-    if (img && img.src) openLightbox(img.src, img.alt);
   });
 
   // Taslak: yazılan ileti oturum değişse ya da uygulama kapansa da kalır.

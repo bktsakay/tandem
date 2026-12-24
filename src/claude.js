@@ -11,6 +11,7 @@ const crypto = require('crypto');
 const { spawn } = require('child_process');
 
 const HOME = os.homedir();
+const INTERFACE_NOTE = path.join(__dirname, 'interface-note.txt');
 const MAX_INLINE_IMAGE = 3.6 * 1024 * 1024; // base64 olunca API sınırının (5 MB) altında kalsın
 
 // Test için: CLAUDE_IKILI_CMD verilirse `claude` yerine o komut çalışır.
@@ -113,6 +114,8 @@ class Chat {
     const args = [...cmd.pre, '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
       '--include-partial-messages', '--permission-prompt-tool', 'stdio'];
     if (this.light) args.push('--safe-mode', '--strict-mcp-config', '--no-session-persistence');
+    // Claude'a bu arayüzde görselin nasıl gösterildiğini bildiren kısa not (sistem istemine eklenir).
+    else if (fs.existsSync(INTERFACE_NOTE)) args.push('--append-system-prompt-file', INTERFACE_NOTE);
     if (this.startMode && ['acceptEdits', 'plan'].includes(this.startMode)) args.push('--permission-mode', this.startMode);
     // Süren sohbet varsa oradan devam et (kimlik UUID değilse ya da önceki deneme başarısızsa yeni sohbet).
     const resume = this.claudeId && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(this.claudeId) ? this.claudeId : null;

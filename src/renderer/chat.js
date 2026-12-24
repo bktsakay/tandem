@@ -156,6 +156,27 @@
       scrollDown(true);
     }
 
+    // ---------- Claude'un gönderdiği görseller ----------
+    // Yanıttaki ![açıklama](yol) görselleri: sunucu yerel dosyanın kopyasını saklar ve iletiye
+    // yol -> { f: saklanan ad, p: tam yol } eşlemesi ekler. Eşleme yokken (yanıt hâlâ akıyor) yer tutucu görünür.
+    const DATA_IMG = /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/;
+    const picNode = (name, alt, cls, file) => {
+      const im = el('img', cls);
+      im.alt = alt || T('Görsel'); im.loading = 'lazy';
+      if (file) { im.dataset.path = file; im.title = file; }
+      im.addEventListener('load', () => scrollDown());
+      im.addEventListener('error', () => im.replaceWith(el('span', 'imgmiss', T('Görsel gösterilemedi: {0}', file || alt || ''))));
+      im.src = name;
+      return im;
+    };
+    const drawImage = (map) => (src, alt) => {
+      if (DATA_IMG.test(src)) return picNode(src, alt, 'mdimg');
+      if (!map) return el('span', 'imgwait', alt || T('Görsel'));
+      const hit = map[src];
+      if (!hit || !hooks.picUrl) return el('span', 'imgmiss', T('Görsel gösterilemedi: {0}', src));
+      return picNode(hooks.picUrl(hit.f), alt, 'mdimg', hit.p);
+    };
+
     // Yanıtın üzerine gelince görünen kopyalama düğmesi (ham Markdown kopyalanır).
     function attachCopy(row, text) {
       const b = btn('copymsg', T('Kopyala'), () => navigator.clipboard.writeText(text).then(() => { b.textContent = T('Kopyalandı'); setTimeout(() => { b.textContent = T('Kopyala'); }, 1400); }));
@@ -163,10 +184,10 @@
       row.rawText = text; // sağ tık menüsündeki "İletiyi kopyala" için
     }
 
-    function addText(text, isError, authFailed) {
+    function addText(text, isError, authFailed, imgs) {
       const row = el('div', 'msg asst' + (isError ? ' err' : ''));
       const md = el('div', 'md');
-      md.append(renderMd(text));
+      md.append(renderMd(text, drawImage(imgs || {})));
       row.append(md);
       if (!isError) attachCopy(row, text);
       if (authFailed && hooks.login) {
@@ -177,12 +198,12 @@
       return add(row);
     }
 
-    function endLive(finalText) {
+    function endLive(finalText, imgs) {
       if (!live) return false;
       cancelAnimationFrame(live.raf);
       const text = finalText != null ? finalText : live.text;
       live.node.textContent = '';
-      if (text.trim()) { live.node.append(renderMd(text)); live.node.parentNode.classList.remove('streaming'); attachCopy(live.node.parentNode, text); }
+      if (text.trim()) { live.node.append(renderMd(text, drawImage(finalText != null ? (imgs || {}) : null))); live.node.parentNode.classList.remove('streaming'); attachCopy(live.node.parentNode, text); }
       else live.node.parentNode.remove();
       live = null;
       return true;
@@ -221,6 +242,8 @@
       const tot = g.items.reduce((a, t) => (t.delta ? { add: a.add + t.delta.add, del: a.del + t.delta.del } : a), { add: 0, del: 0 });
       g.delta.textContent = '';
       if (tot.add || tot.del) g.delta.append(deltaNode(tot));
+      const pics = g.items.reduce((a, t) => a + (t.pics || 0), 0);
+      g.pics.textContent = pics ? T('{0} görsel', pics) : '';
       g.dot.className = 'tstatus ' + (run ? 'run' : (bad ? 'bad' : 'ok'));
       // Tek araçta satıra tıklayınca doğrudan ayrıntısı açılır; birden çok araçta önce liste.
       const single = g.items.length < 2;
@@ -307,15 +330,16 @@
         const dot = el('span', 'tstatus run');
         const sum = el('span', 'tgsum');
         const gdelta = el('span', 'tgdelta');
-        ghead.append(dot, sum, gdelta, el('span', 'chev', '›'));
+        const gpics = el('span', 'tgpics');
+        ghead.append(dot, sum, gpics, gdelta, el('span', 'chev', '›'));
         const gbody = el('div', 'tg-body');
-        const g = { root, dot, sum, delta: gdelta, body: gbody, items: [], open: false };
+        const g = { root, dot, sum, delta: gdelta, pics: gpics, body: gbody, items: [], open: false };
         ghead.addEventListener('click', () => { g.open = !g.open; groupSummary(g); });
         root.append(ghead, gbody);
         add(root, true);
         group = g;
       }
-      const card = el('div', 'tool');
+      const card = el('div', 'tcard');
       const head = btn('tool-head');
       const st = el('span', 'tstatus run');
       const delta = toolDelta(name, input);
@@ -336,7 +360,7 @@
       if (stick) scroller.scrollTop = scroller.scrollHeight;
     }
 
-    function setToolResult(id, content, isError) {
+    function setToolResult(id, content, isError, images) {
       const t = tools.get(id);
       if (!t) return;
       if (t.asked) {
@@ -348,10 +372,18 @@
       }
       if (hooks.onTaskDone) hooks.onTaskDone(id, !!isError);
       t.st.className = 'tstatus ' + (isError ? 'bad' : 'ok');
+      const pics = hooks.picUrl && Array.isArray(images) ? images : [];
+      if (content || pics.length) t.body.append(el('div', 'tnote', isError ? T('Hata') : T('Sonuç')));
       if (content) {
         const pre = el('pre', 'tresult' + (isError ? ' bad' : ''));
         pre.textContent = content;
-        t.body.append(el('div', 'tnote', isError ? T('Hata') : T('Sonuç')), pre);
+        t.body.append(pre);
+      }
+      if (pics.length) { // aracın döndürdüğü görseller (okunan resim, ekran görüntüsü…)
+        const strip = el('div', 'timgs');
+        for (const n of pics) strip.append(picNode(hooks.picUrl(n), T('Araç sonucundaki görsel'), 'timg'));
+        t.body.append(strip);
+        t.pics = pics.length;
       }
       groupSummary(t.group);
     }
@@ -388,7 +420,7 @@
             cur.raf = requestAnimationFrame(() => {
               const stick = nearBottom();
               cur.node.textContent = '';
-              cur.node.append(renderMd(cur.text));
+              cur.node.append(renderMd(cur.text, drawImage(null)));
               if (stick) scroller.scrollTop = scroller.scrollHeight;
             });
           } else if (e.delta.type === 'thinking_delta' && !replay) setTyping(true, T('Düşünüyor'));
@@ -403,7 +435,7 @@
           if (b.type === 'text') {
             if (!b.text || !b.text.trim()) { endLive(''); continue; }
             if (isError) { endLive(); addText(b.text, true, m.error === 'authentication_failed'); }
-            else if (!endLive(b.text)) addText(b.text);
+            else if (!endLive(b.text, m.ikili_imgs)) addText(b.text, false, false, m.ikili_imgs);
             // Metin bitti ama tur sürüyorsa gösterge "Yazıyor"da kalmasın.
             if (!replay && !isError) setTyping(true, T('Düşünüyor'));
           } else if (b.type === 'tool_use') {
@@ -421,7 +453,7 @@
       }
       if (m.type === 'user') {
         for (const b of (m.message && m.message.content) || []) {
-          if (b.type === 'tool_result') setToolResult(b.tool_use_id, typeof b.content === 'string' ? b.content : '', b.is_error);
+          if (b.type === 'tool_result') setToolResult(b.tool_use_id, typeof b.content === 'string' ? b.content : '', b.is_error, b.images);
         }
         if (!replay) setTyping(true, T('Düşünüyor'));
         return;

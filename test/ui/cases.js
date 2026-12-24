@@ -56,6 +56,22 @@ const list = [
     X.ok(X.q('.turncard', X.pane()), 'tur kartı yok');
     X.ok(X.S().files.length >= 1, 'çıktılar boş');
     X.ok(X.q('.typing', X.pane()).hidden, 'tur bitti ama gösterge açık');
+    // Araç grubu ve kartları açılınca her şey kendi kutusunda kalır (ayrıntı başka öğenin üstüne binmez).
+    const g = X.qa('.tgroup', X.pane()).pop();
+    X.q('.tg-head', g).click();
+    const cards = X.qa('.tcard', g);
+    X.ok(cards.length === 2, 'gruptaki araç sayısı ' + cards.length);
+    for (const c of cards) X.q('.tool-head', c).click();
+    await X.w(150);
+    const box = (el) => el.getBoundingClientRect();
+    for (const c of cards) {
+      const body = X.q('.tool-body', c);
+      X.ok(box(body).height > 20 && box(body).top >= box(X.q('.tool-head', c)).bottom - 1 && box(body).bottom <= box(c).bottom + 1, 'araç ayrıntısı kartından taşıyor');
+      for (const pre of X.qa('pre', body)) X.ok(box(pre).top >= box(body).top - 1 && box(pre).bottom <= box(body).bottom + 1, 'ayrıntı metni kutusundan taşıyor');
+    }
+    X.ok(box(cards[1]).top >= box(cards[0]).bottom - 1, 'araç kartları üst üste');
+    X.ok(box(g.nextElementSibling).top >= box(g).bottom - 1, 'araç grubu sonraki öğenin üstüne biniyor');
+    X.q('.tg-head', g).click();
     return X.qa('.msg', X.pane()).length + ' ileti';
   }],
   ['izin: notla reddetme', async (X) => {
@@ -298,7 +314,28 @@ const list = [
   ['model, efor ve izin kipi menüleri', async (X) => {
     await X.until(() => X.S().st.models && X.S().st.models.length, 10000, 'model listesi gelmedi');
     X.q('.f-model', X.pane()).click();
-    X.ok(X.menuItems().length >= 2, 'model menüsü boş'); closeMenu();
+    X.ok(X.menuItems().length >= 2, 'model menüsü boş');
+    // Listede olmayan model adıyla eklenir: "Opus 5.6" → claude-opus-5-6; sonra menüde durur.
+    const typeModel = async (text) => {
+      if (X.q('#menu').hidden) X.q('.f-model', X.pane()).click();
+      X.btnBy(X.q('#menu'), 'Başka bir model').click();
+      await X.until(() => !X.q('#ask').hidden, 3000, 'model adı sorulmadı');
+      X.q('#askInput').value = text;
+      X.q('#askOk').click();
+    };
+    await typeModel('Opus 5.6');
+    await X.until(() => X.S().st.choice === 'claude-opus-5-6', 8000, 'yazılan model seçilmedi: ' + X.S().st.choice + ' / ' + X.q('#toast').textContent);
+    await X.until(() => X.q('.f-model', X.pane()).innerText.includes('Opus 5.6'), 3000, 'alt satırda model adı yok: ' + X.q('.f-model', X.pane()).innerText);
+    X.q('.f-model', X.pane()).click();
+    X.ok(X.menuItems().some((t) => t.includes('Opus 5.6') && t.includes('claude-opus-5-6')), 'eklenen model menüde yok: ' + X.menuItems().join(' | '));
+    // Olmayan model reddedilir ve seçim değişmez.
+    await typeModel('yok-model-1');
+    await X.until(() => X.q('#toast').textContent.includes('bulunamadı'), 6000, 'olmayan model için bildirim yok: ' + X.q('#toast').textContent);
+    X.ok(X.S().st.choice === 'claude-opus-5-6', 'olmayan model seçildi');
+    X.q('.f-model', X.pane()).click();
+    X.ok(!X.menuItems().some((t) => t.includes('yok-model-1')), 'olmayan model menüye eklendi');
+    X.qa('#menu button')[0].click();
+    await X.until(() => !X.S().st.choice, 8000, 'varsayılan modele dönülmedi');
     X.q('.f-effort', X.pane()).click();
     const hi = X.qa('#menu button').find((b) => /Yüksek/.test(b.innerText));
     X.ok(hi, 'efor menüsünde Yüksek yok: ' + X.menuItems().join(','));

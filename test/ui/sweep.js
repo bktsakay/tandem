@@ -10,7 +10,18 @@ const { tmpDir, writeRecord, uuid, ROOT } = require('../helpers');
 const CASES = require('./cases');
 const MORE = require('./cases2');
 const THIRD = require('./cases3');
-const ALL = [...CASES.list, ...MORE.edge, ...THIRD.more, ...MORE.lang, ...MORE.last];
+// Yatay renk geçişli bir PNG üretir (dış paket olmadan).
+function png(w, h) {
+  const zlib = require('zlib');
+  const table = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (buf) => { let r = 0xffffffff; for (const b of buf) r = table[(r ^ b) & 255] ^ (r >>> 8); return (r ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => { const td = Buffer.concat([Buffer.from(type), data]); const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
+  const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 2;
+  const raw = Buffer.alloc(h * (1 + w * 3));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * (1 + w * 3) + 1 + x * 3; raw[i] = Math.round(255 * x / w); raw[i + 1] = 120; raw[i + 2] = Math.round(255 * y / h); }
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+const ALL = [...CASES.list, ...MORE.edge, ...THIRD.more, ...THIRD.pics, ...MORE.lang, ...MORE.last];
 
 const PORT = 9555;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -47,6 +58,11 @@ function setup() {
     active: 'aaaaaaaaaa', recents: [repo], settings: { lang: 'tr', checkUpdates: false, idleMinutes: 15 },
   }));
   fs.writeFileSync(path.join(data, 'pencere.txt'), '40,30,1380,880,0');
+  // Claude'un göndereceği görseller (sahte CLI "resim göster <yol>" iletisine bu yolu Markdown görseli olarak yazar).
+  fs.writeFileSync(path.join(notes, 'grafik.png'), png(320, 160));
+  fs.writeFileSync(path.join(notes, 'buyuk-yatay.png'), png(3200, 1800));
+  fs.writeFileSync(path.join(notes, 'buyuk-dikey.png'), png(1440, 3200));
+  fs.writeFileSync(path.join(notes, 'cizim.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80"><script>parent.__svgRan = 1; window.__svgRan = 1;</script><rect width="200" height="80" fill="#2a7"/></svg>');
   return { dir, data, state, repo, notes, temp };
 }
 

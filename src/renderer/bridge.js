@@ -108,5 +108,7 @@
     saveFile: (name, bytes) => fetch('/api/file?name=' + encodeURIComponent(name), { method: 'POST', body: bytes }).then((r) => r.json()),
     removeFile: (file) => post('/api/remove', { file }),
     tmpUrl: (file) => '/api/tmp?f=' + encodeURIComponent(file),
+    // Claude'un gönderdiği görselin oturumda saklanan kopyası.
+    picUrl: (sid, name) => '/api/pic?sid=' + encodeURIComponent(sid) + '&f=' + encodeURIComponent(name),
   };
 })();

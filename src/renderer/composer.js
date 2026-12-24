@@ -1,5 +1,5 @@
 'use strict';
-/* global A, $, el, btn, T, toast, icon, baseName, openMenu, ikili, ensureOpen, syncAll, openPicker, newSession, refreshGit */
+/* global A, $, el, btn, T, toast, icon, baseName, openMenu, ikili, ensureOpen, syncAll, openPicker, newSession, refreshGit, askText */
 // Yazı kutusu: gönderme, ekler, "/" komut ve "@" dosya önerileri, alt satırdaki model/efor/izin menüleri.
 
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp)$/i;
@@ -13,10 +13,36 @@ const EFFORTS = { low: 'Düşük', medium: 'Orta', high: 'Yüksek', xhigh: 'Çok
 const EFFORT_HINT = { low: 'En hızlı, en az düşünür', medium: 'Dengeli', high: 'Daha derin düşünür', xhigh: 'Zor işler için', max: 'En derin; en yavaş ve en çok kullanım' };
 const modeName = (m) => T((MODES.find((x) => x[0] === m) || [m, m])[1]);
 
+// Listede olmayan modeller. Menüdeki liste kurulu Claude Code'un bildirdiğidir ve yeni çıkan modellerin gerisinde
+// kalabilir; Claude Code yine de kimliği yazılan modeli kabul eder. Kullanıcının eklediği kimlikler hatırlanır.
+const EXTRA_MODELS_KEY = 'tandem.extraModels';
+function extraModels() {
+  try { const l = JSON.parse(localStorage.getItem(EXTRA_MODELS_KEY) || '[]'); return Array.isArray(l) ? l.filter((x) => typeof x === 'string').slice(0, 8) : []; } catch { return []; }
+}
+function saveExtraModels(list) { try { localStorage.setItem(EXTRA_MODELS_KEY, JSON.stringify(list.slice(0, 8))); } catch { /* saklanamadı */ } }
+// "Opus 5.6" → "claude-opus-5-6"; kimlik olarak yazılan olduğu gibi kalır.
+function modelId(text) {
+  const v = String(text || '').trim();
+  const m = /^(?:claude[\s-]+)?(opus|sonnet|haiku|fable|mythos)[\s-]+(\d+)(?:[.\s-](\d{1,2}))?$/i.exec(v);
+  return m ? `claude-${m[1].toLowerCase()}-${m[2]}${m[3] ? '-' + m[3] : ''}` : v;
+}
+// "claude-opus-5-6" → "Opus 5.6"
+function modelTitle(id) {
+  const m = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?$/.exec(String(id || ''));
+  return m ? m[1][0].toUpperCase() + m[1].slice(1) + ' ' + m[2] + (m[3] ? '.' + m[3] : '') : String(id || '');
+}
+async function pickModel(s, id, typed) {
+  const r = await ikili.setModel(s.sid, id);
+  if (r.ok) { if (typed) saveExtraModels([id, ...extraModels().filter((x) => x !== id)]); return; }
+  const missing = /not found/i.test(r.error || '');
+  if (missing) saveExtraModels(extraModels().filter((x) => x !== id));
+  toast(missing ? T('Bu model bulunamadı: {0}', id) : (r.error || T('Model değiştirilemedi')));
+}
+
 function modelLabel(s) {
   const m = s.st.models.find((x) => x.value === (s.st.choice || 'default'));
   if (m) return m.name.replace(/\s*\(recommended\)/i, '').replace(/^Default$/i, T('Varsayılan'));
-  return s.st.choice || T('Model');
+  return s.st.choice ? modelTitle(s.st.choice) : T('Model');
 }
 
 function syncComposer(s) {
@@ -196,10 +222,18 @@ function wireComposer(s) {
   $('.f-model', pane).addEventListener('click', (ev) => {
     if (!s.st.models.length) { toast(A.auth[s.account] && A.auth[s.account].loggedIn ? T('Modeller yükleniyor…') : T('Önce bu hesapla giriş yap.')); ensureOpen(s); return; }
     const cur = s.st.choice || 'default';
+    const listed = new Set(s.st.models.map((m) => m.value));
+    const extra = [...new Set([...(listed.has(cur) ? [] : [cur]), ...extraModels()])].filter((id) => !listed.has(id));
     openMenu(ev.currentTarget, [{ head: T('Model') }, ...s.st.models.map((m) => ({
       label: m.name, sub: (m.desc || '').split(' · ').slice(0, 2).join(' · '), checked: m.value === cur,
-      onClick: async () => { const r = await ikili.setModel(s.sid, m.value); if (!r.ok) toast(r.error || T('Model değiştirilemedi')); },
-    }))], { up: true, alignRight: true });
+      onClick: () => pickModel(s, m.value),
+    })), ...extra.map((id) => ({ label: modelTitle(id), sub: id, checked: id === cur, onClick: () => pickModel(s, id, true) })),
+    'hr',
+    { label: T('Başka bir model…'), sub: T('Listede yoksa adını yaz (ör. Opus 5.6)'), onClick: async () => {
+      const v = await askText(T('Model adı ya da kimliği (ör. Opus 5.6)'), '', T('Kullan'));
+      const id = modelId(v);
+      if (id) pickModel(s, id, true);
+    } }], { up: true, alignRight: true });
   });
   $('.f-effort', pane).addEventListener('click', (ev) => {
     const cur = s.st.models.find((m) => m.value === (s.st.choice || 'default'));

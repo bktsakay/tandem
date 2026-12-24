@@ -19,6 +19,7 @@ function createSession(meta) {
   s.view = createChatView($('.chat', pane), {
     answer: async (requestId, ans) => { const r = await ikili.answer(sid, requestId, ans); if (!r.ok) { toast(r.error || T('Yanıt gönderilemedi')); s.view.removePerm(requestId); } },
     login: () => openLogin(s.account),
+    picUrl: (name) => ikili.picUrl(sid, name),
     emptyTitle: () => T('Bugün ne yapalım?'),
     emptyText: () => `${A.accounts[s.account].label} · ${s.cwd}`,
     onInit: () => refreshProject(s),

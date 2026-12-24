@@ -1,10 +1,22 @@
 'use strict';
-/* global A, $, T, toast, openMenu, closeMenu, sessionMenu, accountMenu, addFile */
+/* global A, $, T, toast, ikili, openMenu, closeMenu, sessionMenu, accountMenu, addFile */
 // Sağ tık: tarayıcının menüsü yerine, tıklanan yere göre uygulamanın kendi menüsü.
 // (Oturum satırları kendi menülerini side.js'te açar.)
 
 function copyText(text, done) {
   navigator.clipboard.writeText(text).then(() => toast(done || T('Kopyalandı')), () => toast(T('Kopyalanamadı.')));
+}
+
+// Görseli panoya koyar (pano yalnız PNG kabul eder; başka türler önce PNG'ye çevrilir).
+async function copyImage(img) {
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+    canvas.getContext('2d').drawImage(img, 0, 0);
+    const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+    toast(T('Görsel kopyalandı.'));
+  } catch { toast(T('Görsel kopyalanamadı.')); }
 }
 
 // Panodakini yazı alanına yapıştırır; oturumun yazı kutusunda panodaki görsel ek olarak eklenir.
@@ -69,6 +81,13 @@ function contextItems(target) {
       { label: T('Bağlantıyı aç'), onClick: () => link.click() },
       { label: T('Bağlantıyı kopyala'), onClick: () => copyText(link.href, T('Bağlantı kopyalandı.')) },
     );
+  }
+  // Claude'un gönderdiği görsel: panoya kopyala, asıl dosyanın yolunu kopyala, klasöründe göster.
+  const pic = target.closest('img.mdimg, img.timg, #lightbox img');
+  if (pic && pic.src) {
+    const file = pic.dataset.path || '';
+    group({ label: T('Görseli kopyala'), onClick: () => copyImage(pic) });
+    if (file) items.push({ label: T('Yolu kopyala'), onClick: () => copyText(file, T('Yol kopyalandı.')) }, { label: T('Klasörde göster'), onClick: () => ikili.reveal(file) });
   }
   const code = target.closest('.codeblock');
   if (code && code.querySelector('pre')) group({ label: T('Kodu kopyala'), onClick: () => copyText(code.querySelector('pre').innerText) });

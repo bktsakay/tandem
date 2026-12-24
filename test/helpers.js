@@ -53,7 +53,7 @@ async function startApp(opts = {}) {
   };
   const stop = async () => {
     try { ws.close(); } catch { /* geç */ }
-    if (proc.exitCode === null) { proc.kill(); await new Promise((r) => proc.on('exit', r)); }
+    if (proc.exitCode === null && proc.signalCode === null) { proc.kill(); await new Promise((r) => proc.on('exit', r)); } // ikinci çağrıda beklemez
   };
   return { dir, data, state, base, headers, get, post, events, waitFor, stop, clearEvents: () => { events.length = 0; } };
 }

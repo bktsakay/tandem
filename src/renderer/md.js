@@ -1,7 +1,7 @@
 'use strict';
 // Küçük ve güvenli bir Markdown çizici: yalnız DOM düğümleri üretir (innerHTML yok).
 // Destek: başlık, paragraf, kalın/italik, satır içi kod, kod bloğu, liste,
-// alıntı, tablo, yatay çizgi, bağlantı.
+// alıntı, tablo, yatay çizgi, bağlantı, görsel.
 (() => {
   const el = (tag, cls, text) => {
     const n = document.createElement(tag);
@@ -10,7 +10,21 @@
     return n;
   };
 
-  const INLINE = /(`+)([\s\S]+?)\1|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|\*([^\s*][\s\S]*?)\*|\b_([^\s_][\s\S]*?)_\b|~~([\s\S]+?)~~|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>)\]]+[^\s<>)\].,;:!?])/g;
+  const INLINE = /(`+)([\s\S]+?)\1|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|\*([^\s*][\s\S]*?)\*|\b_([^\s_][\s\S]*?)_\b|~~([\s\S]+?)~~|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>)\]]+[^\s<>)\].,;:!?])|!\[([^\]\n]*)\]\((<[^>\n]+>|[^()\n]*(?:\([^()\n]*\)[^()\n]*)*)\)/g;
+
+  // Görsel: ![açıklama](yol). Yerel dosyayı çağıran taraf çizer (sohbet görünümü saklanan kopyayı gösterir).
+  // Uzak adresteki görsel kendiliğinden yüklenmez, bağlantı olarak kalır: yüklemek, adresin içine
+  // gömülmüş bilgiyi kullanıcı görmeden dışarı gönderirdi.
+  let drawImage = null;
+  function imageNode(alt, raw) {
+    const src = String(raw).trim().replace(/\s+"[^"]*"$/, '').replace(/^<|>$/g, '').trim();
+    if (/^https?:\/\//i.test(src)) {
+      const a = el('a', 'imglink', alt || src);
+      a.href = src; a.dataset.ext = '1';
+      return a;
+    }
+    return (drawImage && drawImage(src, alt)) || el('span', 'imgmiss', alt || src);
+  }
 
   function inline(text, parent) {
     let last = 0;
@@ -22,6 +36,7 @@
       else if (m[3] != null || m[4] != null) { const b = el('strong'); inline(m[3] != null ? m[3] : m[4], b); parent.append(b); }
       else if (m[5] != null || m[6] != null) { const i = el('em'); inline(m[5] != null ? m[5] : m[6], i); parent.append(i); }
       else if (m[7] != null) { const s = el('s'); inline(m[7], s); parent.append(s); }
+      else if (m[12] != null) parent.append(imageNode(m[11], m[12]));
       else {
         const a = el('a', '', m[8] != null ? m[8] : m[10]);
         a.href = m[9] || m[10];
@@ -141,5 +156,10 @@
     return root;
   }
 
-  window.renderMd = render;
+  // image(src, alt): yerel görsel için düğüm döndürür (yoksa yalnız açıklama yazılır).
+  window.renderMd = (src, image) => {
+    const prev = drawImage;
+    drawImage = image || null;
+    try { return render(src); } finally { drawImage = prev; }
+  };
 })();

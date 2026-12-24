@@ -146,6 +146,9 @@ does not touch the page. If you prefer, an account can open chat in your normal 
 - **Message box:** `/` commands, `@` files, image paste and drag-and-drop, saved prompts, and drafts kept per session.
 - **Conversation:** streamed replies, grouped tool calls, search (`Ctrl+F`), message times, image preview, and long
   histories loaded in parts.
+- **Images from Claude:** when Claude puts an image file in its reply (`![chart](C:/work/chart.png)`), the picture is
+  shown in the conversation, and images returned by a tool (a picture it read, a screenshot) appear in that tool's card.
+  Click to enlarge; right-click to copy the image, copy its path or show it in its folder.
 - **Folder defaults:** make one session's model, effort and permission mode the default for its folder.
 - **Idle sessions:** an unused session's Claude process is stopped after a while to free memory, and resumes when you
   come back to it.
@@ -171,11 +174,18 @@ does not touch the page. If you prefer, an account can open chat in your normal 
 - **Desktop app session list (off by default):** if you turn it on, Tandem reads, read-only, the Claude desktop app's
   own session list to get exact account ownership, pins and archive state. This relies on an undocumented layout and may
   stop working when that app updates.
+- **Images:** so that Claude knows how to show a picture here, Tandem adds a short note to Claude Code's system prompt
+  (`--append-system-prompt-file`; the text is `src/interface-note.txt`). A copy of every picture shown is kept with the
+  session in `~/.claude-ikili/gorseller`, so the conversation still shows it after the original file changes or is
+  deleted; the copies are removed when the session is closed. Images at remote addresses are never loaded on their own:
+  they stay as links, because loading one would send whatever is in its address without you seeing it.
+- **Models:** the model menu lists what your installed Claude Code reports, which can lag behind newly released
+  models. Pick "Another model…" and type a name such as `Opus 5.6` (or a full model ID); Claude Code accepts it if your
+  account has that model, and Tandem keeps it in the menu.
 - **Effort** can only be set when Claude Code starts, so changing it restarts Claude in the background on the same
   conversation.
 - **Same conversation in two places:** opening an earlier conversation continues the same Claude Code record. If it is
   also open in another app, both write to it; Tandem warns you when it sees that.
-- Some server-side error messages are in Turkish only.
 
 ## Development
 

@@ -162,7 +162,7 @@ function openTask(id) {
   if (!t) return;
   const box = showDetail(t.title, true);
   box.classList.add('chat');
-  const view = createChatView(box, { answer: () => {}, emptyTitle: () => T('Henüz çıktı yok'), emptyText: () => T('Görev çalıştıkça adımları burada görünür.') });
+  const view = createChatView(box, { answer: () => {}, picUrl: (name) => ikili.picUrl(s.sid, name), emptyTitle: () => T('Henüz çıktı yok'), emptyText: () => T('Görev çalıştıkça adımları burada görünür.') });
   A.detail = { task: id, view };
   for (const m of t.events) view.handle({ ...m, parent_tool_use_id: null }, true);
   view.scrollDown(true);

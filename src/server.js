@@ -20,6 +20,7 @@ const createSettingsApi = require('./settingsapi');
 const { createUsage } = require('./usage');
 const { pickFolderNative, openers, listDir, findBrowser, launch } = require('./shell');
 const createExtraApi = require('./extraapi');
+const images = require('./images');
 
 const HOME = os.homedir();
 const ROOT = path.join(__dirname, '..');
@@ -35,13 +36,13 @@ function logCrash(kind, e) {
 process.on('uncaughtException', (e) => logCrash('uncaughtException', e));
 process.on('unhandledRejection', (e) => logCrash('unhandledRejection', e));
 const HIST_DIR = path.join(DATA_DIR, 'gecmis');
+const pics = images.create(DATA_DIR); // sohbette gösterilen görsellerin kopyaları
 const TMP_DIR = path.join(os.tmpdir(), 'claude-ikili');
 const STORE_FILE = path.join(DATA_DIR, 'ayarlar.json');
 const LOCK_FILE = path.join(DATA_DIR, 'kilit.json');
 const MAX_RECENTS = 10;
 const FIXED_PORT = 47615;
 const MAX_UPLOAD = 40 * 1024 * 1024;
-const MAX_RESULT_TEXT = 12000;
 const argv = process.argv.slice(2);
 const NO_WINDOW = argv.includes('--pencere-yok'); // test için
 const DEBUG_PORT = (argv.find((a) => a.startsWith('--debug-port=')) || '').split('=')[1];
@@ -129,20 +130,13 @@ function readHist(sid) {
   } catch { return []; }
 }
 const clearHist = (sid) => { try { fs.unlinkSync(histFile(sid)); } catch { /* yok */ } };
-
-// Araç sonuçlarını arayüz ve geçmiş için kısalt (görseller yer tutucuya döner).
-function slimToolResults(m) {
-  if (m.type !== 'user' || !m.message || !Array.isArray(m.message.content)) return m;
-  const cut = (s) => (s.length > MAX_RESULT_TEXT ? s.slice(0, MAX_RESULT_TEXT) + `\n… (${s.length - MAX_RESULT_TEXT} karakter daha)` : s);
-  const content = m.message.content.map((b) => {
-    if (b.type !== 'tool_result') return b.type === 'image' ? { type: 'text', text: '[görsel]' } : b;
-    let c = b.content;
-    if (typeof c === 'string') c = cut(c);
-    else if (Array.isArray(c)) c = cut(c.map((x) => (x.type === 'text' ? x.text : `[${x.type}]`)).join('\n'));
-    else c = '';
-    return { type: 'tool_result', tool_use_id: b.tool_use_id, is_error: !!b.is_error, content: c };
-  });
-  return { type: 'user', parent_tool_use_id: m.parent_tool_use_id || null, message: { role: 'user', content } };
+// Bir sohbet kaydını oturumun geçmişine çevirir; içindeki görsellerin kopyası alınır, öncekiler silinir.
+function loadConv(mt, id) {
+  const list = project.loadConversation(ACCOUNTS[mt.account].configDir, mt.cwd, id, (m) => pics.slim(m, mt.sid));
+  if (!list) return null;
+  const out = list.map((e) => pics.attach(mt.sid, mt.cwd, e));
+  pics.prune(mt.sid, out);
+  return out;
 }
 
 function getChat(sid) {
@@ -160,8 +154,9 @@ function getChat(sid) {
         let m = data;
         if (m.type === 'user') {
           if (!Array.isArray(m.message && m.message.content) || !m.message.content.some((b) => b.type === 'tool_result')) return; // kendi iletimizin yankısı
-          m = slimToolResults(m);
+          m = pics.slim(m, sid);
         }
+        if (m.type === 'assistant') m = pics.attach(sid, meta.cwd, m); // yanıttaki yerel görsellerin kopyası alınır
         if (m.type === 'system' && m.subtype === 'init') m = { type: 'system', subtype: 'init', model: m.model, permissionMode: m.permissionMode, session_id: m.session_id };
         if (m.type === 'result') m = { type: 'result', subtype: m.subtype, is_error: !!m.is_error, result: typeof m.result === 'string' ? m.result.slice(0, 2000) : '', duration_ms: m.duration_ms, num_turns: m.num_turns, usage: m.usage ? { input_tokens: m.usage.input_tokens, output_tokens: m.usage.output_tokens, cache_read_input_tokens: m.usage.cache_read_input_tokens, cache_creation_input_tokens: m.usage.cache_creation_input_tokens } : null, ts: Date.now() };
         const keep = (m.type === 'assistant' || m.type === 'user' || m.type === 'result' || (m.type === 'system' && m.subtype === 'compact_boundary'));
@@ -355,7 +350,7 @@ async function api(p, body) {
       const closing = findSession(sid);
       terminal.stop(sid);
       dropChat(sid);
-      clearHist(sid);
+      clearHist(sid); pics.clear(sid);
       store.sessions = store.sessions.filter((x) => x.sid !== sid);
       if (store.active === sid) store.active = null;
       saveStore();
@@ -388,6 +383,7 @@ async function api(p, body) {
       const c = getChat(sid);
       const meta = findSession(sid);
       if (!c || !meta) return { ok: false, error: 'Oturum bulunamadı.' };
+      if (!/^[\w.:[\]-]{1,100}$/.test(String(body.model))) return { ok: false, error: 'Geçersiz model adı.' }; // listede olmayan bir model kimliği de yazılabilir
       const st = c.start();
       if (!st.ok) return st;
       const r = await c.setModel(String(body.model));
@@ -419,7 +415,7 @@ async function api(p, body) {
         terminal.stop(sid);
       }
       dropChat(sid);
-      clearHist(sid);
+      clearHist(sid); pics.clear(sid);
       meta.claudeId = null;
       meta.autoTitle = null;
       saveStore();
@@ -475,7 +471,7 @@ async function api(p, body) {
       if (typeof body.archived === 'boolean') { meta.archived = body.archived; if (body.archived) { meta.pinned = false; dropChat(sid); } }
       // Başka hesaba taşıma: klasör aynı kalır, sohbet o hesapta sıfırdan başlar (geçmiş hesaplar arasında taşınmaz).
       if (typeof body.account === 'string' && ACCOUNTS[body.account] && body.account !== meta.account) {
-        dropChat(sid); clearHist(sid);
+        dropChat(sid); clearHist(sid); pics.clear(sid);
         meta.account = body.account; meta.claudeId = null; meta.autoTitle = null; meta.fork = false;
       }
       saveStore();
@@ -490,6 +486,7 @@ async function api(p, body) {
       const copy = { sid: crypto.randomBytes(5).toString('hex'), account: meta.account, cwd: meta.cwd, claudeId: meta.claudeId, fork: true,
         title: null, autoTitle: ((meta.title || meta.autoTitle || path.basename(meta.cwd)) + ' (dal)').slice(0, 60), effort: meta.effort || null, model: meta.model || null, mode: meta.mode || null, lastUsed: Date.now() };
       try { fs.copyFileSync(histFile(sid), histFile(copy.sid)); } catch { /* geçmiş yoksa boş başlar */ }
+      pics.copy(sid, copy.sid);
       store.sessions.push(copy); store.active = copy.sid; saveStore();
       return { ok: true, session: copy };
     }
@@ -504,7 +501,7 @@ async function api(p, body) {
       if (!meta) return { ok: false, error: 'Oturum bulunamadı.' };
       // Kayıtlar hesaplar arasında ortak: aynı sohbete iki hesaptan birden yazılırsa kayıt karışır.
       if (store.sessions.some((x) => x.sid !== sid && x.account !== meta.account && x.claudeId && x.claudeId === String(body.id || ''))) return { ok: false, error: 'Bu sohbet başka bir hesabın oturumunda açık.' };
-      const entries = project.loadConversation(ACCOUNTS[meta.account].configDir, meta.cwd, String(body.id || ''), slimToolResults);
+      const entries = loadConv(meta, String(body.id || ''));
       if (!entries) return { ok: false, error: 'Sohbet kaydı bulunamadı.' };
       dropChat(sid);
       clearHist(sid);
@@ -598,7 +595,7 @@ async function handle(req, res) {
         let entries = readHist(mt.sid);
         // Eski bir sohbete bağlı ama geçmişi boş kalmış oturum (ör. kayıt çok büyük olduğu için yüklenememiş): kayıttan yeniden yüklenir.
         if (!entries.length && mt.claudeId) {
-          const loaded = project.loadConversation(ACCOUNTS[mt.account].configDir, mt.cwd, mt.claudeId, slimToolResults);
+          const loaded = loadConv(mt, mt.claudeId);
           if (loaded && loaded.length) {
             try { fs.mkdirSync(HIST_DIR, { recursive: true }); fs.writeFileSync(histFile(mt.sid), loaded.map((e) => JSON.stringify(e)).join('\n') + '\n'); } catch { /* geç */ }
             entries = loaded;
@@ -624,6 +621,7 @@ async function handle(req, res) {
       if (p === '/api/auth/status') return json(res, 200, await authStatus(url.searchParams.get('account') || ''));
       { const g = await settingsApi.get(p, url.searchParams); if (g !== undefined) return json(res, 200, g); }
       { const g = await extraApi.get(p, url.searchParams); if (g !== undefined) return json(res, 200, g); }
+      if (p === '/api/pic') return pics.serve(url.searchParams.get('sid') || '', url.searchParams.get('f') || '', res);
       if (p === '/api/tmp') { // gönderilmiş görsellerin önizlemesi (yalnız kendi geçici klasörümüz)
         const f = url.searchParams.get('f') || '';
         if (!inTmp(f) || !/\.png$/i.test(f)) { res.writeHead(404); res.end(); return; }
@@ -732,6 +730,7 @@ async function main() {
   if (await alreadyRunning()) process.exit(0); // pencere zaten açık
   loadStore();
   cleanTmp();
+  pics.sweep(store.sessions.map((x) => x.sid));
 
   const server = http.createServer((req, res) => {
     if (req.url === '/api/ping' && req.headers.host === `127.0.0.1:${PORT}`) { res.writeHead(204); res.end(); return; }

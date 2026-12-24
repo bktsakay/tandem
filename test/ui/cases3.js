@@ -160,4 +160,89 @@ const more = [
   }],
 ];
 
-module.exports = { CONTRAST, more };
+// Claude'un gönderdiği görseller: yanıttaki Markdown görseli ve araç sonucundaki görseller.
+const pics = [
+  ['görsel: Claude yanıtında gönderir', async (X) => {
+    await activate('bbbbbbbbbb');
+    const file = window.__ENV.notes + '\\grafik.png';
+    await X.send('resim göster ' + file);
+    await X.idle();
+    const msg = X.qa('.msg.asst', X.pane()).pop();
+    const img = await X.until(() => { const i = X.q('img.mdimg', msg); return i && i.complete && i.naturalWidth === 320 ? i : null; }, 8000, 'görsel yüklenmedi: ' + msg.innerText.slice(0, 200));
+    X.ok(img.dataset.path === file && new URL(img.src).pathname === '/api/pic', 'görsel saklanan kopyadan gelmiyor: ' + img.src);
+    X.ok(img.getBoundingClientRect().width > 100 && img.getBoundingClientRect().right <= msg.getBoundingClientRect().right + 1, 'görsel sığmıyor');
+    // Uzak adresteki görsel yüklenmez, bağlantı olarak kalır; olmayan dosya ve ağ yolu açıklamayla görünür.
+    X.ok(X.qa('img', msg).length === 1, 'beklenmeyen görsel: ' + X.qa('img', msg).map((i) => i.src).join(' '));
+    const link = X.q('a.imglink', msg);
+    X.ok(link && link.href.startsWith('https://example.com/uzak.png') && link.innerText.includes('uzak görsel'), 'uzak görsel bağlantı olmadı');
+    X.ok(!performance.getEntriesByType('resource').some((r) => r.name.includes('example.com')), 'uzak adrese istek gitti');
+    X.ok(X.qa('.imgmiss', msg).length === 2, 'gösterilemeyen görsel sayısı ' + X.qa('.imgmiss', msg).length);
+    X.ok(!X.q('.imgwait', msg), 'yer tutucu kaldı');
+    X.ok(!window.__overflow().length, 'taşma: ' + window.__overflow().join(' | '));
+    // Tıklayınca büyür; sağ tık menüsü görseli ve asıl dosyayı sunar.
+    img.click();
+    const box = await X.until(() => { const b = X.q('#lightbox'); return b && !b.hidden ? b : null; }, 3000, 'büyük önizleme açılmadı');
+    X.ok(X.q('img', box).src === img.src && X.q('img', box).dataset.path === file, 'önizleme başka görseli gösteriyor');
+    closeLightbox();
+    const labels = contextItems(img).filter((i) => i !== 'hr').map((i) => i.label);
+    for (const want of ['Görseli kopyala', 'Yolu kopyala', 'Klasörde göster']) X.ok(labels.includes(want), 'menüde yok: ' + want + ' (' + labels.join(', ') + ')');
+    X.ok(msg.rawText.includes('![Sahte grafik]('), 'kopyalanan metin Markdown değil');
+  }],
+  ...[['buyuk-yatay.png', 3200, 1800, 'yatay'], ['buyuk-dikey.png', 1440, 3200, 'dikey']].map(([name, w, h, kind]) => ['görsel: büyük ' + kind + ' görsel sohbete sığar', new Function('X', `return (async () => {
+    await activate('bbbbbbbbbb');
+    await X.send('resim göster ' + window.__ENV.notes + '\\\\${name}');
+    await X.idle();
+    const msg = X.qa('.msg.asst', X.pane()).pop();
+    const img = await X.until(() => { const i = X.q('img.mdimg', msg); return i && i.complete && i.naturalWidth === ${w} ? i : null; }, 15000, '${name} yüklenmedi');
+    const r = img.getBoundingClientRect();
+    X.ok(r.width <= 561 && r.height <= 421 && r.width > 150, '${name} sohbette ' + Math.round(r.width) + 'x' + Math.round(r.height));
+    X.ok(Math.abs(r.width / r.height - ${w} / ${h}) < 0.02, '${name} oranı bozuldu: ' + (r.width / r.height).toFixed(3));
+    X.ok(!window.__overflow().length, 'taşma: ' + window.__overflow().join(' | '));
+    msg.previousElementSibling.scrollIntoView();
+  })()`)]),
+  ['görsel: büyük önizleme pencereye sığar', async (X) => {
+    await activate('bbbbbbbbbb');
+    const last = X.qa('img.mdimg', X.pane()).pop();
+    last.click();
+    const big = await X.until(() => { const b = X.q('#lightbox'); return b && !b.hidden ? X.q('img', b) : null; }, 3000, 'büyük önizleme açılmadı');
+    await X.until(() => big.complete && big.naturalWidth > 0, 8000, 'önizleme yüklenmedi');
+    const r = big.getBoundingClientRect();
+    X.ok(r.height > 500 && r.bottom <= innerHeight && r.top >= 0 && r.right <= innerWidth, 'önizleme pencereye sığmıyor: ' + [r.left, r.top, r.width, r.height].map(Math.round).join(','));
+  }],
+  ['görsel: SVG gösterilir, içindeki betik çalışmaz', async (X) => {
+    await activate('bbbbbbbbbb');
+    await X.send('resim göster ' + window.__ENV.notes + '\\cizim.svg');
+    await X.idle();
+    const msg = X.qa('.msg.asst', X.pane()).pop();
+    await X.until(() => { const i = X.q('img.mdimg', msg); return i && i.complete && i.naturalWidth === 200; }, 8000, 'SVG yüklenmedi');
+    X.ok(!window.__svgRan, 'SVG içindeki betik çalıştı');
+  }],
+  ['görsel: araç sonucundaki görsel kartta görünür', async (X) => {
+    await activate('bbbbbbbbbb');
+    await X.send('ekran görüntüsünü oku');
+    await X.idle();
+    const g = X.qa('.tgroup', X.pane()).pop();
+    X.ok(X.q('.tgpics', g).innerText === '1 görsel', 'araç satırında görsel sayısı: ' + X.q('.tgpics', g).innerText);
+    X.q('.tg-head', g).click();
+    const img = await X.until(() => { const i = X.q('img.timg', g); return i && i.complete && i.naturalWidth === 240 && i.getClientRects().length ? i : null; }, 8000, 'araç sonucundaki görsel görünmedi');
+    X.ok(X.q('.tresult', g).innerText.includes('ekran.png okundu'), 'sonuç metni yok');
+    X.ok(X.qa('img', g).length === 1, 'geçersiz veri görsel olarak çizildi');
+    // Açılan kart kendi kutusunda kalır: içeriği sonraki iletinin üstüne binmez.
+    const inside = (el) => { const a = el.getBoundingClientRect(); const b = g.getBoundingClientRect(); return a.top >= b.top - 1 && a.bottom <= b.bottom + 1; };
+    for (const sel of ['.tdetail pre', '.tresult', 'img.timg']) X.ok(inside(X.q(sel, g)), 'kart içeriği kutusundan taşıyor: ' + sel);
+    X.ok(g.nextElementSibling.getBoundingClientRect().top >= g.getBoundingClientRect().bottom - 1, 'araç kartı sonraki iletinin üstüne biniyor');
+    img.click();
+    await X.until(() => X.q('#lightbox') && !X.q('#lightbox').hidden, 3000, 'büyük önizleme açılmadı');
+    closeLightbox();
+    g.previousElementSibling.scrollIntoView();
+  }],
+  ['görsel: sayfa yenilenir', async () => { setTimeout(() => location.reload(), 150); return '@reload'; }],
+  ['görsel: yeniden açılışta geçmişten gelir', async (X) => {
+    await activate('bbbbbbbbbb');
+    const imgs = await X.until(() => { const l = X.qa('img.mdimg', X.pane()); return l.length === 4 && l.every((i) => i.complete && i.naturalWidth > 0) ? l : null; }, 10000, 'geçmişteki görseller gelmedi: ' + X.qa('img.mdimg', X.pane()).length);
+    X.ok(imgs[0].naturalWidth === 320, 'ilk görsel bozuk');
+    X.ok(X.qa('.tgpics', X.pane()).some((n) => n.innerText === '1 görsel'), 'araç sonucundaki görsel geçmişte yok');
+  }],
+];
+
+module.exports = { CONTRAST, more, pics };
